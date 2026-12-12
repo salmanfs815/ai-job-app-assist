@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from app.domain.usage import UsageKind, UsageRecord, guest_subject
 from app.repositories.base import RepositoryUnavailableError
 from app.repositories.fallback import FallbackUsageRepository
@@ -25,6 +27,11 @@ class FlakyRepository(InMemoryUsageRepository):
         if not self.available:
             raise RepositoryUnavailableError("down")
         return await super().create(record)
+
+    async def delete_for_owner(self, owner_id: str) -> int:
+        if not self.available:
+            raise RepositoryUnavailableError("down")
+        return await super().delete_for_owner(owner_id)
 
 
 class ManualTime:
@@ -89,3 +96,36 @@ async def test_limits_are_still_enforced_while_degraded() -> None:
     await service.reserve_generation(guest)
 
     assert (await service.quota_status(guest)).remaining == 0
+
+
+async def test_delete_for_owner_clears_both_stores() -> None:
+    primary, fallback = FlakyRepository(), InMemoryUsageRepository()
+    repository = FallbackUsageRepository(primary, fallback)
+    await primary.create(record())
+    await fallback.create(record())
+
+    assert await repository.delete_for_owner("u") == 2
+    assert await primary.get("u", DAY) is None
+    assert await fallback.get("u", DAY) is None
+
+
+async def test_delete_for_owner_surfaces_primary_failure_and_retry_completes() -> None:
+    primary, fallback = FlakyRepository(), InMemoryUsageRepository()
+    repository = FallbackUsageRepository(primary, fallback)
+    await primary.create(record())
+    await fallback.create(record())
+    primary.available = False
+
+    with pytest.raises(RepositoryUnavailableError):
+        await repository.delete_for_owner("u")
+
+    # Memory is cleared, but the durable record remains and deletion has not claimed success.
+    assert await fallback.get("u", DAY) is None
+    assert repository.degraded
+    primary.available = True
+    assert (await primary.get("u", DAY)) is not None
+
+    # Deletion attempts the primary even during the cool-down, so a retry finishes the job.
+    assert await repository.delete_for_owner("u") == 1
+    assert await primary.get("u", DAY) is None
+    assert not repository.degraded
