@@ -68,7 +68,21 @@ class FallbackUsageRepository:
         return await self._call(lambda: self._primary.replace(record), lambda: self._fallback.replace(record))
 
     async def delete_for_owner(self, owner_id: str) -> int:
-        return await self._call(
-            lambda: self._primary.delete_for_owner(owner_id),
-            lambda: self._fallback.delete_for_owner(owner_id),
-        )
+        # Account deletion must clear both stores: records written to memory during an
+        # outage would otherwise resurrect when the primary recovers, and durable records
+        # would be orphaned if only memory were cleared. Unlike reads/writes, deletion
+        # always attempts the primary (even during the cool-down) and surfaces its
+        # failure, so account deletion never silently claims success. Deleting the
+        # fallback first keeps a later retry idempotent.
+        fallback_deleted = await self._fallback.delete_for_owner(owner_id)
+        try:
+            primary_deleted = await self._primary.delete_for_owner(owner_id)
+        except RepositoryUnavailableError:
+            logger.warning(
+                "Usage store unavailable during account deletion; durable records may remain.",
+                exc_info=True,
+            )
+            self._degraded_until = self._clock() + self._retry_after
+            raise
+        self._degraded_until = None
+        return primary_deleted + fallback_deleted

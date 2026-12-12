@@ -88,11 +88,15 @@ Set these repository variables; the Static Web Apps workflow passes them to the 
 | --- | --- |
 | `VITE_AUTH_MODE` | `entra` |
 | `VITE_ENTRA_TENANT_SUBDOMAIN` | e.g. `jobassist` |
+| `VITE_ENTRA_TENANT_ID` | external tenant ID (same value as `ENTRA_TENANT_ID` above) |
 | `VITE_ENTRA_SPA_CLIENT_ID` | `spa_client_id` output |
 | `VITE_ENTRA_API_SCOPE` | `api_scope` output (`api://<api-client-id>/access_as_user`) |
 
 If any of these is missing the frontend stays in guest-only mode instead of showing a broken
-sign-in button.
+sign-in button. The tenant ID is required as well as the subdomain: sign-in starts on
+`<subdomain>.ciamlogin.com`, but the issuer MSAL validates uses
+`<tenant-id>.ciamlogin.com`, and MSAL only accepts it when both hosts are trusted
+(`knownAuthorities`).
 
 ## 7. Try it
 

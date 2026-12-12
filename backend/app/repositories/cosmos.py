@@ -141,11 +141,23 @@ class CosmosUsageRepository:
                     partition_key=owner_id,
                 )
             ]
+            deleted = 0
             for item_id in ids:
-                container.delete_item(item=item_id, partition_key=owner_id)
-            return len(ids)
+                try:
+                    container.delete_item(item=item_id, partition_key=owner_id)
+                except CosmosResourceNotFoundError as exc:
+                    if is_missing_container(exc):
+                        raise
+                    continue  # already gone (concurrent delete/TTL); nothing left to remove
+                deleted += 1
+            return deleted
 
-        return await run_blocking(_delete)
+        try:
+            return await run_blocking(_delete)
+        except CosmosResourceNotFoundError as exc:
+            if is_missing_container(exc):
+                raise RepositoryUnavailableError(f"Cosmos container '{self._name}' does not exist") from exc
+            raise
 
 
 class CosmosResultsRepository:
@@ -225,11 +237,23 @@ class CosmosResultsRepository:
                     enable_cross_partition_query=True,
                 )
             )
+            deleted = 0
             for item in items:
-                container.delete_item(item=item["id"], partition_key=item["type"])
-            return len(items)
+                try:
+                    container.delete_item(item=item["id"], partition_key=item["type"])
+                except CosmosResourceNotFoundError as exc:
+                    if is_missing_container(exc):
+                        raise
+                    continue  # already gone (concurrent delete/TTL); nothing left to remove
+                deleted += 1
+            return deleted
 
-        return await run_blocking(_delete)
+        try:
+            return await run_blocking(_delete)
+        except CosmosResourceNotFoundError as exc:
+            if is_missing_container(exc):
+                raise RepositoryUnavailableError(f"Cosmos container '{self._name}' does not exist") from exc
+            raise
 
 
 def is_missing_container(exc: CosmosResourceNotFoundError) -> bool:

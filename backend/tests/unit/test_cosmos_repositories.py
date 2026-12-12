@@ -177,6 +177,8 @@ async def test_missing_container_and_outages_are_reported_as_unavailable(
         await repository.get("alice", DAY)
     with pytest.raises(RepositoryUnavailableError, match="does not exist"):
         await repository.create(usage_record())
+    with pytest.raises(RepositoryUnavailableError, match="does not exist"):
+        await repository.delete_for_owner("alice")
 
     container.missing = False
     container.fail_with = CosmosHttpResponseError(status_code=503, message="Service unavailable")
@@ -206,6 +208,8 @@ async def test_user_round_trip() -> None:
         await repository.get("alice")
     with pytest.raises(RepositoryUnavailableError):
         await repository.upsert(user)
+    with pytest.raises(RepositoryUnavailableError):
+        await repository.delete("alice")
 
 
 async def test_resume_round_trip_and_isolation() -> None:
@@ -231,6 +235,10 @@ async def test_resume_round_trip_and_isolation() -> None:
     for call in (repository.get("alice", "r1"), repository.list_for_user("alice"), repository.upsert(mine)):
         with pytest.raises(RepositoryUnavailableError):
             await call
+    with pytest.raises(RepositoryUnavailableError):
+        await repository.delete("alice", "r1")
+    with pytest.raises(RepositoryUnavailableError):
+        await repository.delete_for_user("alice")
 
 
 # --- results -----------------------------------------------------------------------------
@@ -264,6 +272,15 @@ async def test_result_persistence_failures_never_reach_the_caller() -> None:
     await repository.save_cover_letter(
         user_id="alice", company_name="Acme", role_title="Engineer", tone="t", generated_text="Dear"
     )
+
+
+async def test_results_delete_missing_container_is_unavailable_not_success() -> None:
+    container = FakeContainer("type")
+    container.missing = True
+    repository = CosmosResultsRepository(FakeContainers(results=container), "results")  # type: ignore[arg-type]
+
+    with pytest.raises(RepositoryUnavailableError, match="does not exist"):
+        await repository.delete_for_user("alice")
 
 
 def test_containers_require_configuration() -> None:

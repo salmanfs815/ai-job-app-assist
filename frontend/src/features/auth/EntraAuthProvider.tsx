@@ -12,7 +12,7 @@ import { toast } from "sonner";
 
 import { AuthContext, type AuthContextValue, type AuthUser } from "@/features/auth/auth-context";
 import { configureApiAuth } from "@/lib/api";
-import { config } from "@/lib/config";
+import { config, entraKnownAuthorities } from "@/lib/config";
 
 /**
  * Microsoft Entra External ID sign-in (authorization code flow with PKCE).
@@ -26,7 +26,7 @@ function createClient(): PublicClientApplication {
     auth: {
       clientId: config.entra.spaClientId,
       authority: `https://${authorityHost}/`,
-      knownAuthorities: [authorityHost],
+      knownAuthorities: entraKnownAuthorities(config.entra.tenantSubdomain, config.entra.tenantId),
       redirectUri: `${window.location.origin}/redirect.html`,
       postLogoutRedirectUri: window.location.origin,
     },

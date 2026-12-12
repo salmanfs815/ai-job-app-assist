@@ -11,10 +11,21 @@ function parseAuthMode(value: string | undefined): AuthMode {
 const requestedAuthMode = parseAuthMode(env.VITE_AUTH_MODE);
 const entra = {
   tenantSubdomain: env.VITE_ENTRA_TENANT_SUBDOMAIN ?? "",
+  tenantId: env.VITE_ENTRA_TENANT_ID ?? "",
   spaClientId: env.VITE_ENTRA_SPA_CLIENT_ID ?? "",
   apiScope: env.VITE_ENTRA_API_SCOPE ?? "",
 };
-const entraConfigured = Boolean(entra.tenantSubdomain && entra.spaClientId && entra.apiScope);
+const entraConfigured = Boolean(entra.tenantSubdomain && entra.tenantId && entra.spaClientId && entra.apiScope);
+
+/**
+ * Hosts MSAL may trust for an External ID tenant. Sign-in starts on the tenant-subdomain
+ * host, but the issuer in discovery/tokens uses the tenant-ID host
+ * (`https://{tenant-id}.ciamlogin.com/{tenant-id}/v2.0`); MSAL rejects that issuer
+ * unless both hosts are listed in `knownAuthorities`.
+ */
+export function entraKnownAuthorities(tenantSubdomain: string, tenantId: string): string[] {
+  return [...new Set([tenantSubdomain, tenantId].filter(Boolean).map((host) => `${host}.ciamlogin.com`))];
+}
 
 export const config = {
   apiBaseUrl: (env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, ""),

@@ -62,7 +62,9 @@ class CosmosUserRepository:
     async def delete(self, user_id: str) -> bool:
         try:
             await run_blocking(lambda: self._container.delete_item(item=user_id, partition_key=user_id))
-        except CosmosResourceNotFoundError:
+        except CosmosResourceNotFoundError as exc:
+            if is_missing_container(exc):
+                raise RepositoryUnavailableError(f"Cosmos container '{self._name}' does not exist") from exc
             return False
         return True
 
@@ -145,7 +147,9 @@ class CosmosResumeRepository:
     async def delete(self, user_id: str, resume_id: str) -> bool:
         try:
             await run_blocking(lambda: self._container.delete_item(item=resume_id, partition_key=user_id))
-        except CosmosResourceNotFoundError:
+        except CosmosResourceNotFoundError as exc:
+            if is_missing_container(exc):
+                raise RepositoryUnavailableError(f"Cosmos container '{self._name}' does not exist") from exc
             return False
         return True
 
