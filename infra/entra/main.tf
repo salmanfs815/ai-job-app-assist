@@ -128,6 +128,11 @@ resource "azuread_application" "spa" {
   sign_in_audience = "AzureADMyOrg"
   owners           = [data.azuread_client_config.current.object_id]
 
+  api {
+    # v2.0 tokens: issuer https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0, aud = client ID.
+    requested_access_token_version = 2
+  }
+
   single_page_application {
     # MSAL Browser v5 returns sign-in responses to a dedicated redirect bridge page.
     redirect_uris = [for origin in var.spa_redirect_origins : "${origin}/redirect.html"]
@@ -173,6 +178,11 @@ resource "azuread_application" "watcher" {
   display_name     = "Job Posting Watcher"
   sign_in_audience = "AzureADMyOrg"
   owners           = [data.azuread_client_config.current.object_id]
+
+  api {
+    # v2.0 tokens: issuer https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0, aud = client ID.
+    requested_access_token_version = 2
+  }
 
   required_resource_access {
     resource_app_id = azuread_application.api.client_id
