@@ -7,9 +7,11 @@ Services depend on these protocols only. Each has an in-memory implementation
 from datetime import date
 from typing import Protocol
 
+from app.domain.postings import Match, Posting
 from app.domain.resumes import Resume
 from app.domain.usage import UsageRecord
 from app.domain.users import User
+from app.domain.watchlist import Watchlist, WatchTarget
 
 
 class RepositoryError(Exception):
@@ -80,3 +82,53 @@ class ResumeRepository(Protocol):
     async def delete(self, user_id: str, resume_id: str) -> bool: ...
 
     async def delete_for_user(self, user_id: str) -> int: ...
+
+
+class WatchlistRepository(Protocol):
+    async def get(self, user_id: str) -> Watchlist | None: ...
+
+    async def upsert(self, watchlist: Watchlist) -> Watchlist: ...
+
+    async def delete_for_user(self, user_id: str) -> int: ...
+
+
+class TargetRepository(Protocol):
+    """Boards and their subscribers; the source for GET /internal/watch-targets."""
+
+    async def get(self, target_key: str) -> WatchTarget | None: ...
+
+    async def upsert(self, target: WatchTarget) -> WatchTarget: ...
+
+    async def delete(self, target_key: str) -> bool: ...
+
+    async def list_all(self) -> list[WatchTarget]: ...
+
+
+class PostingRepository(Protocol):
+    async def get(self, target_key: str, posting_key: str) -> Posting | None: ...
+
+    async def upsert(self, posting: Posting) -> Posting: ...
+
+
+class MatchRepository(Protocol):
+    async def get(self, user_id: str, posting_key: str) -> Match | None: ...
+
+    async def upsert(self, match: Match) -> Match: ...
+
+    async def list_for_posting(self, posting_key: str) -> list[Match]:
+        """Every user's match for one posting (cross-partition; ingestion only)."""
+        ...
+
+    async def list_for_user(self, user_id: str) -> list[Match]: ...
+
+    async def delete_for_user(self, user_id: str) -> int: ...
+
+
+class ProcessedEventRepository(Protocol):
+    """Idempotency keys for ingested events, kept with a 30-day TTL."""
+
+    async def exists(self, event_id: str) -> bool: ...
+
+    async def record(self, event_id: str, *, ttl_seconds: int) -> bool:
+        """Insert the key; False when it was already recorded (a concurrent replay)."""
+        ...

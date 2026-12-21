@@ -83,6 +83,12 @@ variable "enable_phase1" {
   default     = false
 }
 
+variable "enable_phase2" {
+  description = "Create the Phase 2 containers and watcher HMAC secret. Requires enable_phase1."
+  type        = bool
+  default     = false
+}
+
 variable "entra_tenant_id" {
   description = "External ID tenant ID (output of infra/entra). Empty keeps sign-in off; guests still work."
   type        = string

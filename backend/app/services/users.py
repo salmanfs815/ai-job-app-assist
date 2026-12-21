@@ -1,14 +1,22 @@
 """User records and account deletion."""
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from app.auth.principal import Principal
 from app.core.clock import Clock, utc_now
 from app.domain.usage import utc_day
 from app.domain.users import User
-from app.repositories.base import ResultsRepository, ResumeRepository, UsageRepository, UserRepository
+from app.repositories.base import (
+    MatchRepository,
+    ResultsRepository,
+    ResumeRepository,
+    TargetRepository,
+    UsageRepository,
+    UserRepository,
+    WatchlistRepository,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +36,9 @@ class UserService:
         resumes: ResumeRepository,
         usage: UsageRepository,
         results: ResultsRepository,
+        watchlists: WatchlistRepository | None = None,
+        matches: MatchRepository | None = None,
+        targets: TargetRepository | None = None,
         *,
         clock: Clock = utc_now,
         max_cached_users: int = 5_000,
@@ -36,6 +47,9 @@ class UserService:
         self._resumes = resumes
         self._usage = usage
         self._results = results
+        self._watchlists = watchlists
+        self._matches = matches
+        self._targets = targets
         self._clock = clock
         # Users already recorded as seen today, so most requests skip the write.
         self._seen_on: dict[str, date] = {}
@@ -81,6 +95,21 @@ class UserService:
     async def delete_account(self, user_id: str) -> DeletionSummary:
         """Delete everything stored for a user. The account record goes last so that a
         failure part-way through can simply be retried."""
+        if self._watchlists is not None:
+            watchlist = await self._watchlists.get(user_id)
+            if watchlist is not None and self._targets is not None:
+                for board in watchlist.companies:
+                    target = await self._targets.get(board.target_key)
+                    if target is None:
+                        continue
+                    remaining = tuple(uid for uid in target.user_ids if uid != user_id)
+                    if remaining:
+                        await self._targets.upsert(replace(target, user_ids=remaining))
+                    else:
+                        await self._targets.delete(board.target_key)
+            await self._watchlists.delete_for_user(user_id)
+        if self._matches is not None:
+            await self._matches.delete_for_user(user_id)
         resumes = await self._resumes.delete_for_user(user_id)
         results = await self._results.delete_for_user(user_id)
         usage_records = await self._usage.delete_for_owner(user_id)

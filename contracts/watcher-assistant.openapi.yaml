@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: Watcher to Assistant internal API
+  version: 1.0.0
+  description: |
+    Shared contract between job-posting-watcher and ai-job-app-assist.
+    Keep an identical copy in both repositories and validate against it in contract tests.
+
+    Authentication is HMAC-SHA256 request signing (see ADR 0006 in ai-job-app-assist):
+    headers `X-Watcher-Timestamp` (Unix seconds) and `X-Watcher-Signature`
+    (hex HMAC-SHA256) over `timestamp + "\n" + method + "\n" + path + "\n" + sha256_hex(body)`.
+    Requests older than 5 minutes, or more than 5 minutes in the future, are rejected.
+    Every request also carries a W3C `traceparent` header; the assistant continues that trace.
+
+    Ingestion is idempotent: a repeated `eventId` returns `duplicate` with no side effects.
+    Processed event IDs are kept for 30 days. `rejected` is a permanent validation failure
+    for that event and must not be retried. Whole-request failures use 4xx/5xx;
+    5xx and 429 are retryable.
+servers:
+  - url: /
+paths:
+  /internal/watch-targets:
+    get:
+      operationId: getWatchTargets
+      summary: The de-duplicated union of every company board any user watches
+      parameters:
+        - $ref: "#/components/parameters/WatcherTimestamp"
+        - $ref: "#/components/parameters/WatcherSignature"
+        - $ref: "#/components/parameters/Traceparent"
+      responses:
+        "200":
+          description: Boards to poll
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchTargets"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /internal/postings:batch:
+    post:
+      operationId: ingestPostingsBatch
+      summary: Ingest at most 100 posting change events
+      parameters:
+        - $ref: "#/components/parameters/WatcherTimestamp"
+        - $ref: "#/components/parameters/WatcherSignature"
+        - $ref: "#/components/parameters/Traceparent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostingsBatch"
+      responses:
+        "200":
+          description: Per-event results, in request order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResults"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: The batch itself is malformed (for example, more than 100 events)
+components:
+  parameters:
+    WatcherTimestamp:
+      name: X-Watcher-Timestamp
+      in: header
+      required: true
+      description: Unix seconds when the request was signed
+      schema:
+        type: integer
+    WatcherSignature:
+      name: X-Watcher-Signature
+      in: header
+      required: true
+      description: Hex HMAC-SHA256 over timestamp, method, path and the SHA-256 of the body
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{64}$"
+    Traceparent:
+      name: traceparent
+      in: header
+      required: false
+      description: W3C trace context; the assistant continues this trace
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: Missing, stale or invalid HMAC signature
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      required: [title, status, detail, code]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+    Platform:
+      type: string
+      enum: [greenhouse, lever, ashby]
+    Region:
+      type: string
+      enum: [global, eu]
+      description: Applies to Lever boards only; defaults to global
+    CompanyBoard:
+      type: object
+      required: [platform, token]
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        token:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        region:
+          $ref: "#/components/schemas/Region"
+    WatchTargets:
+      type: object
+      required: [companyBoards]
+      properties:
+        companyBoards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompanyBoard"
+    Compensation:
+      type: [object, "null"]
+      properties:
+        min:
+          type: [number, "null"]
+        max:
+          type: [number, "null"]
+        currency:
+          type: [string, "null"]
+        interval:
+          type: [string, "null"]
+    Posting:
+      type: object
+      description: |
+        For posting.closed only key, platform and externalId are present.
+        For created/updated every field is present, with null where the board
+        does not provide a value (this is the watcher's stored outbox shape).
+      required: [key, platform, externalId]
+      properties:
+        key:
+          type: string
+          description: "platform:token:externalId, e.g. greenhouse:acme:4012345"
+        platform:
+          $ref: "#/components/schemas/Platform"
+        externalId:
+          type: string
+        company:
+          type: [string, "null"]
+        title:
+          type: [string, "null"]
+        locations:
+          type: array
+          items:
+            type: string
+        remote:
+          type: string
+          enum: [onsite, hybrid, remote, unknown]
+        department:
+          type: [string, "null"]
+        employmentType:
+          type: [string, "null"]
+        compensation:
+          $ref: "#/components/schemas/Compensation"
+        url:
+          type: [string, "null"]
+        applyUrl:
+          type: [string, "null"]
+        descriptionText:
+          type: [string, "null"]
+        publishedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedAt:
+          type: [string, "null"]
+          format: date-time
+        contentHash:
+          type: [string, "null"]
+    PostingEvent:
+      type: object
+      required: [eventId, type, occurredAt, target, posting]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [posting.created, posting.updated, posting.closed]
+        occurredAt:
+          type: string
+          format: date-time
+        target:
+          type: object
+          required: [platform, token]
+          properties:
+            platform:
+              $ref: "#/components/schemas/Platform"
+            token:
+              type: string
+        posting:
+          $ref: "#/components/schemas/Posting"
+    PostingsBatch:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/PostingEvent"
+    EventResult:
+      type: object
+      required: [eventId, status, error]
+      properties:
+        eventId:
+          type: string
+        status:
+          type: string
+          enum: [applied, duplicate, rejected]
+        error:
+          type: [string, "null"]
+    BatchResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventResult"

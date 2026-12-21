@@ -5,9 +5,11 @@ from datetime import date
 from itertools import count
 from typing import Any
 
+from app.domain.postings import Match, Posting
 from app.domain.resumes import Resume
 from app.domain.usage import UsageRecord
 from app.domain.users import User
+from app.domain.watchlist import Watchlist, WatchTarget
 from app.repositories.base import ConcurrencyError
 
 
@@ -148,3 +150,87 @@ class InMemoryResumeRepository:
         for key in keys:
             del self._resumes[key]
         return len(keys)
+
+
+class InMemoryWatchlistRepository:
+    def __init__(self) -> None:
+        self._watchlists: dict[str, Watchlist] = {}
+
+    async def get(self, user_id: str) -> Watchlist | None:
+        return self._watchlists.get(user_id)
+
+    async def upsert(self, watchlist: Watchlist) -> Watchlist:
+        self._watchlists[watchlist.user_id] = watchlist
+        return watchlist
+
+    async def delete_for_user(self, user_id: str) -> int:
+        return 1 if self._watchlists.pop(user_id, None) is not None else 0
+
+
+class InMemoryTargetRepository:
+    def __init__(self) -> None:
+        self._targets: dict[str, WatchTarget] = {}
+
+    async def get(self, target_key: str) -> WatchTarget | None:
+        return self._targets.get(target_key)
+
+    async def upsert(self, target: WatchTarget) -> WatchTarget:
+        self._targets[target.target_key] = target
+        return target
+
+    async def delete(self, target_key: str) -> bool:
+        return self._targets.pop(target_key, None) is not None
+
+    async def list_all(self) -> list[WatchTarget]:
+        return list(self._targets.values())
+
+
+class InMemoryPostingRepository:
+    def __init__(self) -> None:
+        self._postings: dict[str, Posting] = {}
+
+    async def get(self, target_key: str, posting_key: str) -> Posting | None:
+        posting = self._postings.get(posting_key)
+        return posting if posting is not None and posting.target_key == target_key else None
+
+    async def upsert(self, posting: Posting) -> Posting:
+        self._postings[posting.key] = posting
+        return posting
+
+
+class InMemoryMatchRepository:
+    def __init__(self) -> None:
+        self._matches: dict[tuple[str, str], Match] = {}
+
+    async def get(self, user_id: str, posting_key: str) -> Match | None:
+        return self._matches.get((user_id, posting_key))
+
+    async def upsert(self, match: Match) -> Match:
+        self._matches[(match.user_id, match.posting_key)] = match
+        return match
+
+    async def list_for_posting(self, posting_key: str) -> list[Match]:
+        return [match for (_, key), match in self._matches.items() if key == posting_key]
+
+    async def list_for_user(self, user_id: str) -> list[Match]:
+        return [match for (owner, _), match in self._matches.items() if owner == user_id]
+
+    async def delete_for_user(self, user_id: str) -> int:
+        keys = [key for key in self._matches if key[0] == user_id]
+        for key in keys:
+            del self._matches[key]
+        return len(keys)
+
+
+class InMemoryProcessedEventRepository:
+    def __init__(self) -> None:
+        self._event_ids: set[str] = set()
+
+    async def exists(self, event_id: str) -> bool:
+        return event_id in self._event_ids
+
+    async def record(self, event_id: str, *, ttl_seconds: int) -> bool:
+        if event_id in self._event_ids:
+            return False
+        self._event_ids.add(event_id)
+        return True

@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     cosmos_users_container_name: str = "users"
     cosmos_resumes_container_name: str = "resumes"
     cosmos_usage_container_name: str = "usage"
+    cosmos_watchlists_container_name: str = "watchlists"
+    cosmos_targets_container_name: str = "targets"
+    cosmos_postings_container_name: str = "postings"
+    cosmos_matches_container_name: str = "matches"
+    cosmos_processed_events_container_name: str = "processedEvents"
 
     # --- LLM -----------------------------------------------------------------------
     openai_api_key: str = ""
@@ -76,6 +81,12 @@ class Settings(BaseSettings):
     entra_jwks_uri: str = ""
     entra_audience: str = ""
     entra_required_scope: str = "access_as_user"
+
+    # --- Watcher ingestion (Phase 2) ------------------------------------------------------
+    # Shared HMAC secret for /internal/* (ADR 0006). Empty fails closed. The previous
+    # secret may stay set during rotation; both are accepted.
+    watcher_hmac_secret: str = ""
+    watcher_hmac_secret_previous: str = ""
 
     # --- Saved resumes -----------------------------------------------------------------
     max_resumes_per_user: int = Field(default=10, ge=1)

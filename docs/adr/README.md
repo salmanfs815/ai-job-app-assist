@@ -9,8 +9,8 @@ next number; a changed decision gets a new record that supersedes the old one.
 | [0002](0002-guest-mode.md) | Guest mode for the original tool | Accepted |
 | [0003](0003-rate-limiting-and-spend-protection.md) | Rate limiting and LLM spend protection | Accepted |
 | [0004](0004-cosmos-partitioning-and-throughput.md) | Cosmos DB partitioning and capacity mode (serverless) | Accepted |
-| 0005 | Watcher pushes postings to the API instead of sharing a database | Planned (Phase 2) |
+| [0005](0005-watcher-pushes-postings.md) | Watcher pushes postings to the API instead of sharing a database | Accepted |
 | [0006](0006-service-to-service-auth.md) | HMAC request signing between the watcher and the API | Accepted |
-| 0007 | Deterministic matching and skill extraction (no LLM cost) | Planned (Phase 2–3) |
+| [0007](0007-deterministic-matching.md) | Deterministic matching and skill extraction (no LLM cost) | Accepted |
 | [0008](0008-terraform-with-imported-resources.md) | Terraform with imported resources | Accepted |
 | 0009 | OpenTelemetry for operations, Cosmos rollups for product analytics | Planned (Phase 2–3) |

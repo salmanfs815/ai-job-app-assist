@@ -10,11 +10,12 @@ resource "azurerm_resource_group" "main" {
 module "cosmos" {
   source = "./modules/cosmos"
 
-  resource_group_name   = azurerm_resource_group.main.name
-  location              = azurerm_resource_group.main.location
-  account_name          = var.cosmos_account_name
-  database_name         = var.cosmos_database_name
-  create_app_containers = var.enable_phase1
+  resource_group_name      = azurerm_resource_group.main.name
+  location                 = azurerm_resource_group.main.location
+  account_name             = var.cosmos_account_name
+  database_name            = var.cosmos_database_name
+  create_app_containers    = var.enable_phase1
+  create_phase2_containers = var.enable_phase1 && var.enable_phase2
 }
 
 # Salt for hashing guest IP addresses before they are stored (see ADR 0003).
@@ -22,6 +23,15 @@ resource "random_password" "ip_hash_salt" {
   count = var.enable_phase1 ? 1 : 0
 
   length  = 48
+  special = false
+}
+
+# Shared HMAC secret for the watcher's internal endpoints (ADR 0006). The same
+# value is set as a secret on the watcher job in its own deployment.
+resource "random_password" "watcher_hmac_secret" {
+  count = var.enable_phase1 && var.enable_phase2 ? 1 : 0
+
+  length  = 64
   special = false
 }
 
@@ -64,12 +74,22 @@ locals {
     ] : [],
   ) : []
 
+  phase2_env = var.enable_phase1 && var.enable_phase2 ? [
+    { name = "WATCHER_HMAC_SECRET", secret_name = "watcher-hmac-secret" },
+    { name = "COSMOS_WATCHLISTS_CONTAINER_NAME", value = module.cosmos.container_names.watchlists },
+    { name = "COSMOS_TARGETS_CONTAINER_NAME", value = module.cosmos.container_names.targets },
+    { name = "COSMOS_POSTINGS_CONTAINER_NAME", value = module.cosmos.container_names.postings },
+    { name = "COSMOS_MATCHES_CONTAINER_NAME", value = module.cosmos.container_names.matches },
+    { name = "COSMOS_PROCESSED_EVENTS_CONTAINER_NAME", value = module.cosmos.container_names.processedEvents },
+  ] : []
+
   secrets = merge(
     {
       "cosmos-key"     = module.cosmos.primary_key
       "openai-api-key" = var.openai_api_key
     },
     var.enable_phase1 ? { "ip-hash-salt" = random_password.ip_hash_salt[0].result } : {},
+    var.enable_phase1 && var.enable_phase2 ? { "watcher-hmac-secret" = random_password.watcher_hmac_secret[0].result } : {},
   )
 }
 
@@ -82,7 +102,7 @@ module "backend" {
   app_name            = var.backend_app_name
   image               = var.backend_image
   max_replicas        = var.enable_phase1 ? 1 : 2
-  env                 = concat(local.base_env, local.phase1_env)
+  env                 = concat(local.base_env, local.phase1_env, local.phase2_env)
   secrets             = local.secrets
 }
 
