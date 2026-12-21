@@ -1,4 +1,6 @@
 import {
+  AuthError,
+  EventType,
   InteractionRequiredAuthError,
   InteractionStatus,
   PublicClientApplication,
@@ -55,6 +57,28 @@ function EntraSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!instance.getActiveAccount() && accounts[0]) instance.setActiveAccount(accounts[0]);
   }, [instance, accounts]);
+
+  // Surface sign-in failures instead of landing back signed out with no explanation
+  // (observed 2026-12-18: sign-up aborted after email verification, silently).
+  useEffect(() => {
+    const callbackId = instance.addEventCallback((event) => {
+      if (!event.error) return;
+      if (event.eventType !== EventType.HANDLE_REDIRECT_END && event.eventType !== EventType.ACQUIRE_TOKEN_FAILURE) {
+        return;
+      }
+      const code = event.error instanceof AuthError ? event.error.errorCode : null;
+      toast.error("Sign-in did not complete", {
+        id: "sign-in-failed",
+        description: code
+          ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
+          : "Try again, and let us know if it keeps happening.",
+        duration: 20_000,
+      });
+    });
+    return () => {
+      if (callbackId) instance.removeEventCallback(callbackId);
+    };
+  }, [instance]);
 
   const signIn = useCallback(async () => {
     setSessionExpired(false);
