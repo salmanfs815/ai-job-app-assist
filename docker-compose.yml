@@ -19,6 +19,8 @@ services:
       COSMOS_CONTAINER_NAME: ${COSMOS_CONTAINER_NAME:-results}
       # No reverse proxy locally: use the socket address for rate limiting.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
 
@@ -33,3 +35,15 @@ services:
       - backend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+
+  # Local trace viewer (ADR 0009). Start with:
+  #   OTEL_TRACES_EXPORTER=otlp docker compose --profile observability up
+  # UI at http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    profiles: ["observability"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+      - "4318:4318"

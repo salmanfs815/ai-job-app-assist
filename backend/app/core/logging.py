@@ -18,6 +18,13 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        from app.core.telemetry import current_span_id, current_trace_id
+
+        trace_id, span_id = current_trace_id(), current_span_id()
+        if trace_id is not None:
+            payload["trace_id"] = trace_id
+        if span_id is not None:
+            payload["span_id"] = span_id
         for key, value in record.__dict__.items():
             if key not in _RESERVED and not key.startswith("_"):
                 payload[key] = value

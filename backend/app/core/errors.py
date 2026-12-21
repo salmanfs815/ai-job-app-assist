@@ -2,7 +2,7 @@
 
 Every error the API returns has the same shape so clients can rely on ``title``,
 ``status``, ``detail`` and the documented extension members (``code``,
-``retryAfterSeconds``, ``resetsAt``, ``errors``).
+``retryAfterSeconds``, ``resetsAt``, ``errors``, ``traceId``).
 """
 
 import logging
@@ -79,6 +79,11 @@ def problem_body(
         "code": code,
     }
     body.update(extensions or {})
+    from app.core.telemetry import current_trace_id
+
+    trace_id = current_trace_id()
+    if trace_id is not None:
+        body.setdefault("traceId", trace_id)
     return body
 
 

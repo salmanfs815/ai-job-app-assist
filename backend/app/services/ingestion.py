@@ -25,6 +25,10 @@ from app.repositories.base import (
 
 logger = logging.getLogger(__name__)
 
+# Batches up to this size get a child span per event; larger batches record a
+# span event per event on the batch span instead (brief §10.5, volume control).
+EVENT_SPAN_LIMIT = 10
+
 PROCESSED_EVENT_TTL_SECONDS = 30 * 24 * 60 * 60
 MAX_EVENTS_PER_BATCH = 100
 
@@ -59,43 +63,75 @@ class IngestionService:
         self._clock = clock
 
     async def ingest_batch(self, events: list[Any]) -> list[EventResult]:
-        results: list[EventResult] = []
-        for raw in events:
-            results.append(await self._ingest_one(raw))
-        return results
+        from app.core.telemetry import get_tracer
 
-    async def _ingest_one(self, raw: Any) -> EventResult:
+        tracer = get_tracer(__name__)
+        with tracer.start_as_current_span("ingestion.batch") as span:
+            span.set_attribute("ingest.batch_size", len(events))
+            results: list[EventResult] = []
+            for raw in events:
+                if len(events) <= EVENT_SPAN_LIMIT:
+                    with tracer.start_as_current_span("ingestion.event") as event_span:
+                        result, attributes = await self._ingest_one(raw)
+                        event_span.set_attributes(attributes)
+                else:
+                    result, attributes = await self._ingest_one(raw)
+                    span.add_event("ingestion.event", attributes)
+                results.append(result)
+            for status in ("applied", "duplicate", "rejected"):
+                span.set_attribute(f"ingest.{status}_count", sum(1 for r in results if r.status == status))
+            return results
+
+    async def _ingest_one(self, raw: Any) -> tuple[EventResult, dict[str, Any]]:
+        """Ingest one event; also return its span attributes (ADR 0009)."""
         event_id = raw.get("eventId") if isinstance(raw, dict) else None
+        attributes: dict[str, Any] = {"match.user_count": 0}
+        if isinstance(event_id, str) and event_id:
+            attributes["event.id"] = event_id
+        if isinstance(raw, dict) and isinstance(raw.get("type"), str):
+            attributes["event.type"] = raw["type"]
         if not isinstance(event_id, str) or not event_id:
-            return EventResult(event_id=str(event_id or ""), status="rejected", error="eventId is required")
+            attributes["ingest.result"] = "rejected"
+            result = EventResult(event_id=str(event_id or ""), status="rejected", error="eventId is required")
+            return result, attributes
         try:
             event_type, occurred_at, posting = _parse_event(raw)
         except _Rejected as exc:
-            return EventResult(event_id=event_id, status="rejected", error=str(exc))
+            attributes["ingest.result"] = "rejected"
+            return EventResult(event_id=event_id, status="rejected", error=str(exc)), attributes
+        attributes["event.type"] = event_type.value
+        attributes["posting.key"] = posting.key
         if await self._processed.exists(event_id):
-            return EventResult(event_id=event_id, status="duplicate")
-        await self._apply(event_type, occurred_at, posting)
+            attributes["ingest.result"] = "duplicate"
+            return EventResult(event_id=event_id, status="duplicate"), attributes
+        attributes["match.user_count"] = await self._apply(event_type, occurred_at, posting)
         # Recorded after applying: if recording fails the watcher retries and the
         # upserts/match writes are idempotent, so a replay still changes nothing.
         if not await self._processed.record(event_id, ttl_seconds=PROCESSED_EVENT_TTL_SECONDS):
-            return EventResult(event_id=event_id, status="duplicate")
-        return EventResult(event_id=event_id, status="applied")
+            attributes["ingest.result"] = "duplicate"
+            return EventResult(event_id=event_id, status="duplicate"), attributes
+        attributes["ingest.result"] = "applied"
+        return EventResult(event_id=event_id, status="applied"), attributes
 
-    async def _apply(self, event_type: EventType, occurred_at: datetime, posting: Posting) -> None:
+    async def _apply(self, event_type: EventType, occurred_at: datetime, posting: Posting) -> int:
+        """Apply one event; return how many users' matches were written."""
         now = self._clock()
         if event_type is EventType.CLOSED:
             existing = await self._postings.get(posting.target_key, posting.key)
             stored = (existing or posting).closed_at(occurred_at)
             await self._postings.upsert(stored)
+            count = 0
             for match in await self._matches.list_for_posting(posting.key):
                 if not match.posting_closed:
                     await self._matches.upsert(match.marked_closed(now))
-            return
+                    count += 1
+            return count
         stored = replace(posting, closed=False, last_event_at=occurred_at)
         await self._postings.upsert(stored)
         target = await self._targets.get(posting.target_key)
         if target is None:
-            return
+            return 0
+        count = 0
         for user_id in target.user_ids:
             watchlist = await self._watchlists.get(user_id)
             criteria = watchlist.criteria if watchlist is not None else None
@@ -104,8 +140,11 @@ class IngestionService:
                 # Snapshot refresh happens whether or not it still matches; user
                 # history is never deleted by an update.
                 await self._matches.upsert(existing_match.refreshed(stored, now))
+                count += 1
             elif criteria is not None and criteria.matches(stored):
                 await self._matches.upsert(Match.from_posting(user_id, stored, now))
+                count += 1
+        return count
 
 
 def _parse_event(raw: Any) -> tuple[EventType, datetime, Posting]:

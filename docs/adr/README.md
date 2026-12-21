@@ -13,5 +13,5 @@ next number; a changed decision gets a new record that supersedes the old one.
 | [0006](0006-service-to-service-auth.md) | HMAC request signing between the watcher and the API | Accepted |
 | [0007](0007-deterministic-matching.md) | Deterministic matching and skill extraction (no LLM cost) | Accepted |
 | [0008](0008-terraform-with-imported-resources.md) | Terraform with imported resources | Accepted |
-| 0009 | OpenTelemetry for operations, Cosmos rollups for product analytics | Planned (Phase 2–3) |
+| [0009](0009-opentelemetry-baseline-tracing.md) | OpenTelemetry for operations, Cosmos rollups for product analytics | Accepted |
 | [0010](0010-feed-scoring-cache-and-unread.md) | Feed scoring cache, quota charging and unread semantics | Accepted |

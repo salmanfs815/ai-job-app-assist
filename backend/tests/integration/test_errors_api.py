@@ -12,7 +12,10 @@ def test_unknown_route_returns_problem_json(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json() == {
+    body = response.json()
+    trace_id = body.pop("traceId")  # ADR 0009: every problem carries its trace ID
+    assert len(trace_id) == 32
+    assert body == {
         "type": "https://github.com/salmanfs815/ai-job-app-assist/blob/master/docs/errors.md#http_404",
         "title": "Not Found",
         "status": 404,
