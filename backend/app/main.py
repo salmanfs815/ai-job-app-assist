@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.container import AppContainer, build_container
 from app.api.middleware import RateLimitMiddleware
-from app.api.routers import analyze, health, me, resumes, usage
+from app.api.routers import analyze, health, internal, me, resumes, usage, watchlist
 from app.core.errors import install_error_handlers, problem_response, retry_extensions
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
@@ -62,6 +62,8 @@ def create_app(settings: Settings | None = None, container: AppContainer | None 
     app.include_router(usage.router)
     app.include_router(me.router)
     app.include_router(resumes.router)
+    app.include_router(watchlist.router)
+    app.include_router(internal.router)
     return app
 
 

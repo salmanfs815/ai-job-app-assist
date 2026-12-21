@@ -178,7 +178,9 @@ protection, Cosmos partitioning, service-to-service auth, Terraform with imports
 
 ### Roadmap
 
-- **Phase 2:** watchlist of company job boards (Greenhouse, Lever, Ashby), ingestion from the
-  watcher, a feed of matching postings with on-demand scoring, baseline tracing.
+- **Phase 2 (in progress):** watchlist of company job boards (Greenhouse, Lever, Ashby) and
+  HMAC-signed ingestion from the watcher are implemented
+  (`contracts/watcher-assistant.openapi.yaml`); the feed UI with on-demand scoring and
+  baseline tracing are the remaining slices.
 - **Phase 3:** application tracking, personal insights, admin analytics, accessibility and UI
   polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

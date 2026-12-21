@@ -6,17 +6,35 @@ from app.auth.tokens import EntraTokenValidator, JwksCache, TokenValidator, http
 from app.core.settings import Settings
 from app.domain.pricing import ModelPrice
 from app.domain.rate_limit import TokenBucketLimiter
+from app.integrations.boards import BoardResolver
 from app.integrations.llm import LLMClient
-from app.repositories.base import ResultsRepository, ResumeRepository, UsageRepository, UserRepository
+from app.repositories.base import (
+    MatchRepository,
+    PostingRepository,
+    ProcessedEventRepository,
+    ResultsRepository,
+    ResumeRepository,
+    TargetRepository,
+    UsageRepository,
+    UserRepository,
+    WatchlistRepository,
+)
 from app.repositories.memory import (
+    InMemoryMatchRepository,
+    InMemoryPostingRepository,
+    InMemoryProcessedEventRepository,
     InMemoryResumeRepository,
+    InMemoryTargetRepository,
     InMemoryUsageRepository,
     InMemoryUserRepository,
+    InMemoryWatchlistRepository,
     NoopResultsRepository,
 )
+from app.services.ingestion import IngestionService
 from app.services.resumes import ResumeService
 from app.services.usage import UsageService
 from app.services.users import UserService
+from app.services.watchlist import WatchlistService
 
 
 @dataclass(slots=True)
@@ -28,6 +46,10 @@ class AppContainer:
     results: ResultsRepository
     users: UserService
     resumes: ResumeService
+    watchlist: WatchlistService
+    ingestion: IngestionService
+    board_resolver: BoardResolver
+    matches: MatchRepository
     # None when Entra is not configured: sign-in is unavailable, guests still work.
     token_validator: TokenValidator | None
 
@@ -54,10 +76,22 @@ def build_container(settings: Settings) -> AppContainer:
     results: ResultsRepository
     user_repository: UserRepository
     resume_repository: ResumeRepository
+    watchlist_repository: WatchlistRepository
+    target_repository: TargetRepository
+    posting_repository: PostingRepository
+    match_repository: MatchRepository
+    processed_event_repository: ProcessedEventRepository
     if settings.persistence_enabled:
         # Imported lazily so local/mock runs do not need the Cosmos SDK configured.
         from app.repositories.cosmos import CosmosContainers, CosmosResultsRepository, CosmosUsageRepository
         from app.repositories.cosmos_accounts import CosmosResumeRepository, CosmosUserRepository
+        from app.repositories.cosmos_watchlist import (
+            CosmosMatchRepository,
+            CosmosPostingRepository,
+            CosmosProcessedEventRepository,
+            CosmosTargetRepository,
+            CosmosWatchlistRepository,
+        )
         from app.repositories.fallback import FallbackUsageRepository
 
         containers = CosmosContainers(
@@ -72,11 +106,23 @@ def build_container(settings: Settings) -> AppContainer:
         results = CosmosResultsRepository(containers, settings.cosmos_container_name)
         user_repository = CosmosUserRepository(containers, settings.cosmos_users_container_name)
         resume_repository = CosmosResumeRepository(containers, settings.cosmos_resumes_container_name)
+        watchlist_repository = CosmosWatchlistRepository(containers, settings.cosmos_watchlists_container_name)
+        target_repository = CosmosTargetRepository(containers, settings.cosmos_targets_container_name)
+        posting_repository = CosmosPostingRepository(containers, settings.cosmos_postings_container_name)
+        match_repository = CosmosMatchRepository(containers, settings.cosmos_matches_container_name)
+        processed_event_repository = CosmosProcessedEventRepository(
+            containers, settings.cosmos_processed_events_container_name
+        )
     else:
         usage_repository = InMemoryUsageRepository()
         results = NoopResultsRepository()
         user_repository = InMemoryUserRepository()
         resume_repository = InMemoryResumeRepository()
+        watchlist_repository = InMemoryWatchlistRepository()
+        target_repository = InMemoryTargetRepository()
+        posting_repository = InMemoryPostingRepository()
+        match_repository = InMemoryMatchRepository()
+        processed_event_repository = InMemoryProcessedEventRepository()
 
     return AppContainer(
         settings=settings,
@@ -97,7 +143,25 @@ def build_container(settings: Settings) -> AppContainer:
             price_override=_price_override(settings),
         ),
         results=results,
-        users=UserService(user_repository, resume_repository, usage_repository, results),
+        users=UserService(
+            user_repository,
+            resume_repository,
+            usage_repository,
+            results,
+            watchlists=watchlist_repository,
+            matches=match_repository,
+            targets=target_repository,
+        ),
+        watchlist=WatchlistService(watchlist_repository, target_repository),
+        ingestion=IngestionService(
+            postings=posting_repository,
+            matches=match_repository,
+            targets=target_repository,
+            watchlists=watchlist_repository,
+            processed_events=processed_event_repository,
+        ),
+        board_resolver=BoardResolver(),
+        matches=match_repository,
         resumes=ResumeService(resume_repository, max_per_user=settings.max_resumes_per_user),
         token_validator=_token_validator(settings),
     )

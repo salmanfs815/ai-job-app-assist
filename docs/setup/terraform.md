@@ -78,6 +78,13 @@ and Container Apps secrets during plan. It needs nothing at subscription scope.
    budgets are free (see ADR 0004).
 3. **Sign-in.** After `docs/setup/entra-external-id.md`, set the `ENTRA_*` variables; the next
    plan adds the three `ENTRA_*` settings to the API.
+4. **Phase 2 changes.** Set the repository variable `TF_ENABLE_PHASE2=true` (Phase 1 must
+   stay enabled) and run the workflow. Expected plan: `6 to add, 1 to change, 0 to destroy`:
+   - Cosmos containers `watchlists` (`/userId`), `targets` (`/targetKey`),
+     `postings` (`/targetKey`), `matches` (`/userId`), `processedEvents` (`/eventId`, TTL on);
+   - a random watcher HMAC secret (ADR 0006), set on the Container App as
+     `WATCHER_HMAC_SECRET`; the same value must be configured on the watcher job;
+   - Container App: the Phase 2 container-name settings and the secret reference.
 
 ## Guard rails
 

@@ -27,6 +27,12 @@ variable "create_app_containers" {
   type        = bool
 }
 
+variable "create_phase2_containers" {
+  description = "Create the watchlists, targets, postings, matches and processedEvents containers."
+  type        = bool
+  default     = false
+}
+
 # The live account is *serverless* (billed per request unit consumed, no provisioned
 # throughput), not free tier. Free tier can only be chosen when an account is created, so
 # moving to it would mean a new account and a data migration. See ADR 0004.
@@ -127,10 +133,22 @@ locals {
     # TTL switched on (-1) without a default: each usage document sets its own `ttl`.
     usage = { partition_key = "/userId", default_ttl = -1 }
   }
+  phase2_containers = {
+    watchlists      = { partition_key = "/userId", default_ttl = null }
+    targets         = { partition_key = "/targetKey", default_ttl = null }
+    postings        = { partition_key = "/targetKey", default_ttl = null }
+    matches         = { partition_key = "/userId", default_ttl = null }
+    # TTL switched on (-1); each processed-event document sets its own 30-day ttl.
+    processedEvents = { partition_key = "/eventId", default_ttl = -1 }
+  }
+  containers = merge(
+    var.create_app_containers ? local.app_containers : {},
+    var.create_phase2_containers ? local.phase2_containers : {},
+  )
 }
 
 resource "azurerm_cosmosdb_sql_container" "app" {
-  for_each = var.create_app_containers ? local.app_containers : {}
+  for_each = local.containers
 
   name                  = each.key
   resource_group_name   = var.resource_group_name
@@ -147,9 +165,10 @@ resource "azurerm_cosmosdb_sql_container" "app" {
       path = "/*"
     }
 
-    # Resume text is only ever read by id; indexing it would cost RUs on every write.
+    # Resume and posting text are only ever read by id; indexing them would cost
+    # RUs on every write.
     dynamic "excluded_path" {
-      for_each = each.key == "resumes" ? ["/text/?"] : []
+      for_each = each.key == "resumes" ? ["/text/?"] : each.key == "postings" ? ["/descriptionText/?"] : []
       content {
         path = excluded_path.value
       }
@@ -177,15 +196,20 @@ output "database_name" {
 output "container_names" {
   value = {
     results = azurerm_cosmosdb_sql_container.results.name
-    users   = "users"
-    resumes = "resumes"
-    usage   = "usage"
+    users           = "users"
+    resumes         = "resumes"
+    usage           = "usage"
+    watchlists      = "watchlists"
+    targets         = "targets"
+    postings        = "postings"
+    matches         = "matches"
+    processedEvents = "processedEvents"
   }
 }
 
 output "partition_keys" {
   value = merge(
     { results = "/type" },
-    { for name, container in local.app_containers : name => container.partition_key },
+    { for name, container in merge(local.app_containers, local.phase2_containers) : name => container.partition_key },
   )
 }
