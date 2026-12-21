@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { FileUp, Save, Square, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useLocation } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { FieldHint, Input, Label, NativeSelect, Textarea } from "@/components/ui/form";
 import { MarkdownResult } from "@/features/analyze/MarkdownResult";
 import { QuotaNotice } from "@/features/analyze/QuotaNotice";
+import { prefillFromState } from "@/features/analyze/prefill";
 import { useAuth, useIdentityKey } from "@/features/auth/auth-context";
 import { SaveResumeDialog } from "@/features/resumes/SaveResumeDialog";
 import { api, type OcrStatus } from "@/lib/api";
@@ -128,6 +130,9 @@ function DocumentField({
 }
 
 export default function AnalyzePage() {
+  const location = useLocation();
+  // Set when arriving from a feed posting ("Tailor my resume" / "Write cover letter").
+  const [prefill] = useState(() => prefillFromState(location.state));
   const { status: authStatus, canSignIn, signIn } = useAuth();
   const signedIn = authStatus === "signedIn";
   const identity = useIdentityKey();
@@ -138,16 +143,22 @@ export default function AnalyzePage() {
   const [resumeText, setResumeText] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [savedResumeId, setSavedResumeId] = useState("");
-  const [jobDescriptionText, setJobDescriptionText] = useState("");
+  const [jobDescriptionText, setJobDescriptionText] = useState(prefill?.jobDescriptionText ?? "");
   const [jobDescriptionFile, setJobDescriptionFile] = useState<File | null>(null);
-  const [companyName, setCompanyName] = useState("");
-  const [roleTitle, setRoleTitle] = useState("");
+  const [companyName, setCompanyName] = useState(prefill?.companyName ?? "");
+  const [roleTitle, setRoleTitle] = useState(prefill?.roleTitle ?? "");
   const [tone, setTone] = useState<string>("professional");
   const [resumeSuggestions, setResumeSuggestions] = useState("");
   const [coverLetter, setCoverLetter] = useState("");
   const [activeAction, setActiveAction] = useState<Action | null>(null);
   const [extractingTarget, setExtractingTarget] = useState<DocumentTarget | null>(null);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState(
+    prefill
+      ? `Job description filled in from your feed. Review it, then choose "${
+          prefill.action === "cover" ? "Generate Cover Letter" : "Get Resume Suggestions"
+        }".`
+      : "",
+  );
   const [error, setError] = useState<{ message: string; limit: boolean } | null>(null);
   const [hint, setHint] = useState("");
   const [ocrStatus, setOcrStatus] = useState<OcrStatus | "">("");
@@ -210,10 +221,14 @@ export default function AnalyzePage() {
   // Signed-in users start with their default resume filled in.
   const defaultResumeId = savedResumes.find((resume) => resume.isDefault)?.id;
   useEffect(() => {
-    if (!signedIn || defaultAppliedRef.current || !defaultResumeId || resumeText) return;
+    if (!signedIn || defaultAppliedRef.current || resumeText) return;
+    const wanted = prefill?.resumeId ?? defaultResumeId;
+    if (!wanted) return;
     defaultAppliedRef.current = true;
-    void loadSavedResume(defaultResumeId);
-    // Runs once when the default resume becomes known.
+    // One-time load when the resume to start with becomes known; the state
+    // updates inside are the point of the effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadSavedResume(wanted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn, defaultResumeId]);
 

@@ -12,6 +12,9 @@ import { LandingPage } from "@/features/landing/LandingPage";
 const AnalyzePage = lazy(() => import("@/features/analyze/AnalyzePage"));
 const ResumesPage = lazy(() => import("@/features/resumes/ResumesPage"));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
+const FeedPage = lazy(() => import("@/features/feed/FeedPage"));
+const FeedDetailPage = lazy(() => import("@/features/feed/FeedDetailPage"));
+const WatchlistPage = lazy(() => import("@/features/watchlist/WatchlistPage"));
 
 function PageFallback() {
   return (
@@ -51,6 +54,18 @@ export const routes: RouteObject[] = [
       {
         path: "resumes",
         element: <RequireAuth feature="saved resumes">{page(<ResumesPage />)}</RequireAuth>,
+      },
+      {
+        path: "feed",
+        element: <RequireAuth feature="your job feed">{page(<FeedPage />)}</RequireAuth>,
+      },
+      {
+        path: "feed/:matchId",
+        element: <RequireAuth feature="your job feed">{page(<FeedDetailPage />)}</RequireAuth>,
+      },
+      {
+        path: "watchlist",
+        element: <RequireAuth feature="your watchlist">{page(<WatchlistPage />)}</RequireAuth>,
       },
       {
         path: "settings",

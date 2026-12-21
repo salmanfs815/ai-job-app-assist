@@ -30,6 +30,7 @@ from app.repositories.memory import (
     InMemoryWatchlistRepository,
     NoopResultsRepository,
 )
+from app.services.feed import FeedService
 from app.services.ingestion import IngestionService
 from app.services.resumes import ResumeService
 from app.services.usage import UsageService
@@ -47,9 +48,11 @@ class AppContainer:
     users: UserService
     resumes: ResumeService
     watchlist: WatchlistService
+    feed: FeedService
     ingestion: IngestionService
     board_resolver: BoardResolver
     matches: MatchRepository
+    postings: PostingRepository
     # None when Entra is not configured: sign-in is unavailable, guests still work.
     token_validator: TokenValidator | None
 
@@ -124,24 +127,28 @@ def build_container(settings: Settings) -> AppContainer:
         match_repository = InMemoryMatchRepository()
         processed_event_repository = InMemoryProcessedEventRepository()
 
+    llm = LLMClient(
+        api_key=settings.openai_api_key,
+        model=settings.openai_model,
+        max_output_tokens=settings.llm_max_output_tokens,
+    )
+    usage = UsageService(
+        usage_repository,
+        user_daily_limit=settings.user_daily_generation_limit,
+        guest_daily_limit=settings.guest_daily_generation_limit,
+        daily_budget_usd=settings.global_daily_llm_budget_usd,
+        price_override=_price_override(settings),
+    )
+    resumes = ResumeService(resume_repository, max_per_user=settings.max_resumes_per_user)
+
     return AppContainer(
         settings=settings,
-        llm=LLMClient(
-            api_key=settings.openai_api_key,
-            model=settings.openai_model,
-            max_output_tokens=settings.llm_max_output_tokens,
-        ),
+        llm=llm,
         limiter=TokenBucketLimiter(
             capacity=settings.rate_limit_burst,
             refill_per_second=settings.rate_limit_refill_per_second,
         ),
-        usage=UsageService(
-            usage_repository,
-            user_daily_limit=settings.user_daily_generation_limit,
-            guest_daily_limit=settings.guest_daily_generation_limit,
-            daily_budget_usd=settings.global_daily_llm_budget_usd,
-            price_override=_price_override(settings),
-        ),
+        usage=usage,
         results=results,
         users=UserService(
             user_repository,
@@ -153,6 +160,14 @@ def build_container(settings: Settings) -> AppContainer:
             targets=target_repository,
         ),
         watchlist=WatchlistService(watchlist_repository, target_repository),
+        feed=FeedService(
+            matches=match_repository,
+            postings=posting_repository,
+            users=user_repository,
+            resumes=resumes,
+            usage=usage,
+            llm=llm,
+        ),
         ingestion=IngestionService(
             postings=posting_repository,
             matches=match_repository,
@@ -162,6 +177,7 @@ def build_container(settings: Settings) -> AppContainer:
         ),
         board_resolver=BoardResolver(),
         matches=match_repository,
-        resumes=ResumeService(resume_repository, max_per_user=settings.max_resumes_per_user),
+        postings=posting_repository,
+        resumes=resumes,
         token_validator=_token_validator(settings),
     )

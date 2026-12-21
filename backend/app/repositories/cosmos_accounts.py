@@ -31,6 +31,7 @@ class CosmosUserRepository:
             "displayName": user.display_name,
             "createdAt": user.created_at.isoformat(),
             "lastSeenAt": user.last_seen_at.isoformat(),
+            "lastFeedVisitAt": user.last_feed_visit_at.isoformat() if user.last_feed_visit_at else None,
         }
 
     @staticmethod
@@ -41,6 +42,9 @@ class CosmosUserRepository:
             display_name=document.get("displayName"),
             created_at=datetime.fromisoformat(document["createdAt"]),
             last_seen_at=datetime.fromisoformat(document["lastSeenAt"]),
+            last_feed_visit_at=(
+                datetime.fromisoformat(document["lastFeedVisitAt"]) if document.get("lastFeedVisitAt") else None
+            ),
         )
 
     async def get(self, user_id: str) -> User | None:

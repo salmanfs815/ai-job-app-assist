@@ -24,6 +24,12 @@ Every error response is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `appl
 | <a id="llm_budget_exhausted"></a>`llm_budget_exhausted` | 503 | The global daily LLM budget is spent. Non-LLM features keep working. | `retryAfterSeconds`, `resetsAt` |
 | <a id="usage_unavailable"></a>`usage_unavailable` | 503 | Limits could not be checked, so the generation was refused. | `retryAfterSeconds` |
 | <a id="validation_error"></a>`validation_error` | 422 | The request body is invalid. | `errors[]` with `field` and `message` |
+| <a id="match_not_found"></a>`match_not_found` | 404 | The posting is not in the caller's feed (another user's match looks the same). | |
+| <a id="resume_not_found"></a>`resume_not_found` | 404 | The saved resume does not exist for the caller. | |
+| <a id="no_saved_resume"></a>`no_saved_resume` | 422 | Scoring needs a saved resume first. | |
+| <a id="posting_description_unavailable"></a>`posting_description_unavailable` | 422 | The posting has no description text to score against. Nothing was charged. | |
+| <a id="score_unavailable"></a>`score_unavailable` | 503 | The scoring provider failed or returned unusable output. The generation was refunded. | |
+| <a id="board_not_found"></a>`board_not_found` | 422 | The careers URL or board token could not be validated. | |
 | <a id="internal_error"></a>`internal_error` | 500 | Unexpected failure. No internal detail is exposed. | |
 | `http_<status>` | 4xx | Any other HTTP error (`http_400`, `http_404`, `http_413`, ...). | |
 

@@ -11,7 +11,7 @@ from typing import Any
 from azure.cosmos import ContainerProxy
 from azure.cosmos.exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
 
-from app.domain.postings import Compensation, Match, MatchStatus, Posting, StatusChange
+from app.domain.postings import CachedScore, Compensation, Match, MatchStatus, Posting, StatusChange
 from app.domain.watchlist import (
     CompanyBoard,
     MatchCriteria,
@@ -256,6 +256,56 @@ class CosmosPostingRepository(_CosmosRepository):
         )
 
 
+def _score_to_document(score: CachedScore) -> dict[str, Any]:
+    return {
+        "resumeId": score.resume_id,
+        "resumeVersion": score.resume_version,
+        "contentHash": score.content_hash,
+        "score": score.score,
+        "rationale": score.rationale,
+        "strengths": list(score.strengths),
+        "gaps": list(score.gaps),
+        "scoredAt": score.scored_at.isoformat(),
+        "demo": score.demo,
+    }
+
+
+def _scores_from_document(document: dict[str, Any]) -> tuple[CachedScore, ...]:
+    cached = document.get("scoreCache")
+    if isinstance(cached, list):
+        return tuple(
+            CachedScore(
+                resume_id=str(entry["resumeId"]),
+                resume_version=int(entry.get("resumeVersion", 0)),
+                content_hash=str(entry.get("contentHash", "")),
+                score=int(entry["score"]),
+                rationale=str(entry.get("rationale", "")),
+                strengths=tuple(str(point) for point in entry.get("strengths", [])),
+                gaps=tuple(str(point) for point in entry.get("gaps", [])),
+                scored_at=datetime.fromisoformat(entry["scoredAt"]),
+                demo=bool(entry.get("demo", False)),
+            )
+            for entry in cached
+        )
+    # Slice 1 wrote a bare {resumeId: score} map that was never populated; tolerate it
+    # by keeping the number for display. Version 0 / empty hash never hits the cache.
+    legacy = document.get("scores") or {}
+    created = datetime.fromisoformat(document["createdAt"])
+    return tuple(
+        CachedScore(
+            resume_id=str(resume_id),
+            resume_version=0,
+            content_hash="",
+            score=round(float(value)),
+            rationale="",
+            strengths=(),
+            gaps=(),
+            scored_at=created,
+        )
+        for resume_id, value in legacy.items()
+    )
+
+
 class CosmosMatchRepository(_CosmosRepository):
     async def get(self, user_id: str, posting_key: str) -> Match | None:
         document = await self._read(posting_key, user_id)
@@ -274,7 +324,7 @@ class CosmosMatchRepository(_CosmosRepository):
                 "url": match.url,
                 "status": match.status.value,
                 "history": [{"status": change.status.value, "at": change.at.isoformat()} for change in match.history],
-                "scores": dict(match.scores),
+                "scoreCache": [_score_to_document(score) for score in match.scores],
                 "postingClosed": match.posting_closed,
                 "createdAt": match.created_at.isoformat(),
                 "updatedAt": match.updated_at.isoformat(),
@@ -318,7 +368,7 @@ class CosmosMatchRepository(_CosmosRepository):
                 StatusChange(MatchStatus(change["status"]), datetime.fromisoformat(change["at"]))
                 for change in document.get("history", [])
             ),
-            scores=tuple((str(k), float(v)) for k, v in document.get("scores", {}).items()),
+            scores=_scores_from_document(document),
             posting_closed=bool(document.get("postingClosed", False)),
             created_at=datetime.fromisoformat(document["createdAt"]),
             updated_at=datetime.fromisoformat(document["updatedAt"]),

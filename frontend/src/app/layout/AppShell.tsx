@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/feedback";
 import { useAuth } from "@/features/auth/auth-context";
 import { config } from "@/lib/config";
+import { useUnreadCount } from "@/lib/queries";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -28,8 +29,28 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/analyze", label: "Analyze" },
+  { to: "/feed", label: "Feed", requiresAuth: true },
+  { to: "/watchlist", label: "Watchlist", requiresAuth: true },
   { to: "/resumes", label: "Resumes", requiresAuth: true },
 ];
+
+function NavLabel({ item }: { item: NavItem }) {
+  const unread = useUnreadCount();
+  const count = item.to === "/feed" ? (unread.data ?? 0) : 0;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {item.label}
+      {count > 0 ? (
+        <span
+          aria-label={`${count} unread`}
+          className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground"
+        >
+          {count}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
   return cn(
@@ -135,7 +156,7 @@ export function AppShell() {
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {items.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClass}>
-                {item.label}
+                <NavLabel item={item} />
               </NavLink>
             ))}
           </nav>
@@ -161,7 +182,7 @@ export function AppShell() {
           <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-1 border-t px-4 py-2 sm:hidden">
             {items.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClass} onClick={() => setMobileOpen(false)}>
-                {item.label}
+                <NavLabel item={item} />
               </NavLink>
             ))}
           </nav>
