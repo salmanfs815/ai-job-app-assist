@@ -13,6 +13,9 @@ class User:
     last_seen_at: datetime
     email: str | None = None
     display_name: str | None = None
+    # When the user last opened their feed; matches created after this are unread.
+    # None means they have never visited, so every match counts as unread.
+    last_feed_visit_at: datetime | None = None
 
     def seen(self, now: datetime, *, email: str | None, display_name: str | None) -> "User":
         """Refresh the last-seen time and pick up profile changes from the latest token."""

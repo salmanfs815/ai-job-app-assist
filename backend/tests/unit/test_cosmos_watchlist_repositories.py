@@ -142,3 +142,39 @@ async def test_missing_container_is_unavailable_not_empty() -> None:
     container.missing = True
     with pytest.raises(RepositoryUnavailableError):
         await repository.get("alice")
+
+
+async def test_match_cached_score_round_trip_and_legacy_scores() -> None:
+    from app.domain.postings import CachedScore
+
+    matches, container = repo(CosmosMatchRepository, "matches", "userId")
+    posting = Posting(
+        key="lever:acme:2",
+        platform=Platform.LEVER,
+        token="acme",
+        external_id="2",
+        title="Backend Engineer",
+    )
+    score = CachedScore(
+        resume_id="r1",
+        resume_version=2,
+        content_hash="abc",
+        score=82,
+        rationale="Strong overlap.",
+        strengths=("Python",),
+        gaps=("Kubernetes",),
+        scored_at=NOW,
+        demo=True,
+    )
+    match = Match.from_posting("alice", posting, NOW).with_score(score)
+    await matches.upsert(match)
+    assert await matches.get("alice", "lever:acme:2") == match
+
+    # Slice-1 documents carried a bare {resumeId: score} map; they still load.
+    document = container.items[("alice", "lever:acme:2")]
+    document.pop("scoreCache")
+    document["scores"] = {"r1": 71.0}
+    loaded = await matches.get("alice", "lever:acme:2")
+    assert loaded is not None
+    assert loaded.scores[0].score == 71
+    assert loaded.cached_score(resume_id="r1", resume_version=2, content_hash="abc") is None

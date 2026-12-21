@@ -60,7 +60,7 @@ export function LandingPage() {
           ) : null}
           {signedIn ? (
             <Button asChild size="lg" variant="outline">
-              <Link to="/resumes">Your saved resumes</Link>
+              <Link to="/feed">Open your feed</Link>
             </Button>
           ) : null}
         </div>
@@ -91,9 +91,9 @@ export function LandingPage() {
           What you get
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Feature icon={<FileText aria-hidden="true" />} title="Saved resumes">
-            Keep several versions of your resume, pick a default, and reuse them without uploading again. Only the
-            extracted text is stored, never the file.
+          <Feature icon={<FileText aria-hidden="true" />} title="Saved resumes and a job feed">
+            Keep several versions of your resume, watch company job boards, and get a feed of matching postings you can
+            score and tailor against. Only extracted text is stored, never the file.
           </Feature>
           <Feature icon={<Gauge aria-hidden="true" />} title="Fair-use limits">
             Guests get a few free generations a day and signed-in users get more. When a limit is reached the app says

@@ -71,6 +71,107 @@ export interface GenerationInput {
   role_title?: string;
 }
 
+export type MatchStatus = "new" | "saved" | "applied" | "interviewing" | "offer" | "rejected" | "dismissed";
+
+export interface ScoreSummary {
+  resumeId: string;
+  score: number;
+  scoredAt: string;
+  demo: boolean;
+}
+
+export interface FeedItem {
+  id: string;
+  title: string | null;
+  company: string | null;
+  locations: string[];
+  url: string | null;
+  status: MatchStatus;
+  postingClosed: boolean;
+  unread: boolean;
+  createdAt: string;
+  updatedAt: string;
+  latestScore: ScoreSummary | null;
+}
+
+export interface FeedPage {
+  items: FeedItem[];
+  nextCursor: string | null;
+  unreadCount: number;
+  lastVisitAt: string | null;
+}
+
+export interface FeedFilters {
+  status?: MatchStatus | "";
+  company?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface CachedScore extends ScoreSummary {
+  rationale: string;
+  strengths: string[];
+  gaps: string[];
+}
+
+export interface FeedDetail extends FeedItem {
+  descriptionText: string | null;
+  applyUrl: string | null;
+  department: string | null;
+  employmentType: string | null;
+  remote: string | null;
+  compensation: { min: number | null; max: number | null; currency: string | null; interval: string | null } | null;
+  publishedAt: string | null;
+  history: { status: MatchStatus; at: string }[];
+  scores: CachedScore[];
+}
+
+export interface ScoreResult {
+  matchId: string;
+  resumeId: string;
+  resumeName: string;
+  score: number;
+  rationale: string;
+  strengths: string[];
+  gaps: string[];
+  scoredAt: string;
+  cached: boolean;
+  demo: boolean;
+}
+
+export type BoardPlatform = "greenhouse" | "lever" | "ashby";
+
+export interface CompanyBoard {
+  platform: BoardPlatform;
+  token: string;
+  region: "global" | "eu";
+  companyName: string | null;
+  targetKey: string;
+}
+
+export interface MatchCriteria {
+  includeKeywords: string[];
+  excludeKeywords: string[];
+  titleOnly: boolean;
+  locations: string[];
+  remote: "any" | "remote" | "hybrid" | "onsite";
+}
+
+export interface Watchlist {
+  companies: CompanyBoard[];
+  criteria: MatchCriteria;
+  updatedAt: string | null;
+}
+
+export interface ResolvedCompany {
+  platform: BoardPlatform;
+  token: string;
+  region: "global" | "eu";
+  companyName: string | null;
+  openRoles: number;
+}
+
 type AuthHeadersProvider = () => Promise<Record<string, string>>;
 type UnauthorizedHandler = (error: ApiError) => void;
 
@@ -186,6 +287,69 @@ export const api = {
     );
     return { text: (isResume ? data.resume_text : data.job_description_text) ?? "", ocrStatus: data.ocr_status };
   },
+
+  getFeed: (
+    filters: FeedFilters = {},
+    options: { cursor?: string | null; limit?: number; markVisited?: boolean; signal?: AbortSignal } = {},
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.status) params.set("status", filters.status);
+    if (filters.company) params.set("company", filters.company);
+    if (filters.q) params.set("q", filters.q);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+    if (options.cursor) params.set("cursor", options.cursor);
+    if (options.limit) params.set("limit", String(options.limit));
+    if (options.markVisited === false) params.set("markVisited", "false");
+    const query = params.toString();
+    return apiJson<FeedPage>(`/feed${query ? `?${query}` : ""}`, { signal: options.signal });
+  },
+
+  getFeedItem: (id: string, signal?: AbortSignal) => apiJson<FeedDetail>(`/feed/${encodeURIComponent(id)}`, { signal }),
+
+  scoreFeedItem: (id: string, resumeId?: string) =>
+    apiJson<ScoreResult>(`/feed/${encodeURIComponent(id)}/score`, {
+      method: "POST",
+      json: resumeId ? { resumeId } : {},
+      fallbackError: "The posting could not be scored.",
+    }),
+
+  dismissFeedItem: (id: string) =>
+    apiJson<FeedItem>(`/feed/${encodeURIComponent(id)}/dismiss`, {
+      method: "POST",
+      json: {},
+      fallbackError: "The posting could not be dismissed.",
+    }),
+
+  getWatchlist: (signal?: AbortSignal) => apiJson<Watchlist>("/watchlist", { signal }),
+
+  resolveCompany: (input: string) =>
+    apiJson<ResolvedCompany>("/watchlist/companies:resolve", {
+      method: "POST",
+      json: { input },
+      fallbackError: "That company board could not be validated.",
+    }),
+
+  addCompany: (company: Omit<CompanyBoard, "targetKey">) =>
+    apiJson<Watchlist>("/watchlist/companies", {
+      method: "POST",
+      json: company,
+      fallbackError: "The company could not be added.",
+    }),
+
+  removeCompany: async (platform: BoardPlatform, token: string): Promise<void> => {
+    await apiRequest(`/watchlist/companies/${platform}/${encodeURIComponent(token)}`, {
+      method: "DELETE",
+      fallbackError: "The company could not be removed.",
+    });
+  },
+
+  setCriteria: (criteria: MatchCriteria) =>
+    apiJson<Watchlist>("/watchlist/criteria", {
+      method: "PUT",
+      json: criteria,
+      fallbackError: "Your criteria could not be saved.",
+    }),
 
   /** Starts a streamed generation. The caller consumes the SSE body with `consumeEventStream`. */
   startGeneration: (kind: "resume-suggestions" | "cover-letter", input: GenerationInput, signal?: AbortSignal) =>

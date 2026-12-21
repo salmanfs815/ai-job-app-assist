@@ -8,8 +8,8 @@ get a larger daily allowance.
 **Live demo:** <https://agreeable-field-0639e271e.7.azurestaticapps.net> (no account needed)
 · **Companion service:** `job-posting-watcher` (ingests postings from public job boards; Phase 2)
 
-> Status: Phase 1 of 3 (accounts, spend protection, infrastructure as code). Screenshots and a
-> short demo GIF arrive with the Phase 3 UI pass.
+> Status: Phase 2 of 3 (watchlist, watcher ingestion, feed with on-demand scoring).
+> Screenshots and a short demo GIF arrive with the Phase 3 UI pass.
 
 ## What you can do
 
@@ -18,6 +18,11 @@ get a larger daily allowance.
 - **Draft a cover letter** for the same role.
 - **Upload PDF or DOCX** (scanned PDFs are read with OCR) or paste text; edit before generating.
 - **Save resumes** (signed in): keep versions, choose a default, reuse without re-uploading.
+- **Watch companies** (signed in): add Greenhouse, Lever or Ashby boards by careers URL,
+  set match criteria (keywords, locations, workplace), and get a **feed** of new matching
+  postings with an unread indicator.
+- **Score a posting** against a saved resume from the feed (cached, so repeats are free),
+  then jump into tailoring or a cover letter with the job description already filled in.
 - **Stay in control**: see today's remaining generations; delete your account and everything
   saved with it from Settings.
 
@@ -50,8 +55,8 @@ backend/            FastAPI app (Python 3.12)
   app/core/         settings, problem+json errors, logging, client IP
   app/auth/         token validation (Entra), dev auth, principals
   app/api/          routers, schemas, middleware, dependency wiring
-  app/domain/       pure rules: rate limiting, pricing, usage, resumes, users
-  app/services/     use cases: quotas & budget, resumes, accounts
+  app/domain/       pure rules: rate limiting, pricing, usage, resumes, users, matching, scoring
+  app/services/     use cases: quotas & budget, resumes, accounts, watchlist, ingestion, feed
   app/repositories/ interfaces + in-memory and Cosmos implementations
   app/integrations/ OpenAI streaming client (with mock mode)
   app/parsing/      PDF/DOCX extraction with OCR fallback
@@ -113,6 +118,12 @@ sequenceDiagram
 | `GET /quota` | guest or user | today's allowance and whether generation is available |
 | `GET /me`, `DELETE /me` | user | profile; delete the account and all its data |
 | `GET/POST /resumes`, `GET/PATCH/DELETE /resumes/{id}` | user | saved resume text and metadata |
+| `GET /watchlist`, `POST/DELETE /watchlist/companies`, `PUT /watchlist/criteria` | user | watched boards and match criteria |
+| `POST /watchlist/companies:resolve` | user | validate a careers URL against the board's public API |
+| `GET /feed`, `GET /feed/{matchId}` | user | matched postings; filters, cursor pagination, unread count |
+| `POST /feed/{matchId}/score` | user | alignment score vs a saved resume; one generation, cached per posting/resume version |
+| `POST /feed/{matchId}/dismiss` | user | dismiss a posting (kept in history, hidden by default) |
+| `GET /internal/watch-targets`, `POST /internal/postings:batch` | watcher (HMAC) | shared contract: `contracts/watcher-assistant.openapi.yaml` |
 
 Interactive docs: `/docs`. Errors are RFC 9457 `application/problem+json` with a stable
 `code`; `429` and `503` carry `Retry-After`. Reference: [docs/errors.md](docs/errors.md).
@@ -135,6 +146,11 @@ Design and trade-offs: [ADR 0003](docs/adr/0003-rate-limiting-and-spend-protecti
 | `resumes` | `/userId` | extracted resume text and metadata (never the file) |
 | `usage` | `/userId` | one counter document per owner per UTC day; `userId = "global"` for the budget; per-item TTL |
 | `results` | `/type` | generated results of signed-in users (existing container) |
+| `watchlists` | `/userId` | watched boards and match criteria |
+| `targets` | `/targetKey` | board subscribers; source for the watcher's target list |
+| `postings` | `/targetKey` | latest posting state per board (id = posting key) |
+| `matches` | `/userId` | per-user feed items: snapshot, status history, cached scores |
+| `processedEvents` | `/eventId` | ingestion idempotency keys, 30-day TTL |
 
 Why these keys, and why the account is serverless today: [ADR 0004](docs/adr/0004-cosmos-partitioning-and-throughput.md).
 
@@ -158,7 +174,8 @@ decision: [ADR 0008](docs/adr/0008-terraform-with-imported-resources.md).
 ### Security and privacy
 
 - **Stored:** account ID, email and display name from the identity provider; saved resume text;
-  generated results of signed-in users; daily usage counters.
+  generated results of signed-in users; daily usage counters; watchlist, matched postings
+  and cached scores; last feed visit.
 - **Not stored:** uploaded files, guest results, raw IP addresses (guests are counted by a
   salted hash that expires after two days), passwords (handled by Entra External ID).
 - **Not logged:** resume or job-description text, tokens.
@@ -174,13 +191,14 @@ Every variable is documented in [`.env.example`](.env.example). Sign-in setup:
 ### Decisions
 
 See the [ADR index](docs/adr/README.md): auth provider, guest mode, rate limiting and spend
-protection, Cosmos partitioning, service-to-service auth, Terraform with imports.
+protection, Cosmos partitioning, service-to-service auth, deterministic matching, Terraform
+with imports, feed scoring cache and unread semantics.
 
 ### Roadmap
 
-- **Phase 2 (in progress):** watchlist of company job boards (Greenhouse, Lever, Ashby) and
-  HMAC-signed ingestion from the watcher are implemented
-  (`contracts/watcher-assistant.openapi.yaml`); the feed UI with on-demand scoring and
-  baseline tracing are the remaining slices.
+- **Phase 2 (in progress):** watchlist of company job boards (Greenhouse, Lever, Ashby),
+  HMAC-signed ingestion from the watcher (`contracts/watcher-assistant.openapi.yaml`), and
+  the feed with filters, unread tracking, dismiss and on-demand cached scoring are
+  implemented; baseline tracing and the local two-repo demo dataset remain.
 - **Phase 3:** application tracking, personal insights, admin analytics, accessibility and UI
   polish, Playwright end-to-end tests, OpenTelemetry LLM spans.
