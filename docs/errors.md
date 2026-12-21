@@ -14,7 +14,8 @@ Every error response is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `appl
 }
 ```
 
-`code` is the stable, machine-readable identifier. `429` and `503` responses always carry a
+`code` is the stable, machine-readable identifier. Every error also carries `traceId`
+(the OpenTelemetry trace ID, ADR 0009) so a reported error can be found in the logs/traces. `429` and `503` responses always carry a
 `Retry-After` header (seconds) and the same value as `retryAfterSeconds`.
 
 | Code | Status | Meaning | Extra members |

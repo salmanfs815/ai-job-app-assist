@@ -192,13 +192,14 @@ Every variable is documented in [`.env.example`](.env.example). Sign-in setup:
 
 See the [ADR index](docs/adr/README.md): auth provider, guest mode, rate limiting and spend
 protection, Cosmos partitioning, service-to-service auth, deterministic matching, Terraform
-with imports, feed scoring cache and unread semantics.
+with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tracing.
 
 ### Roadmap
 
 - **Phase 2 (in progress):** watchlist of company job boards (Greenhouse, Lever, Ashby),
   HMAC-signed ingestion from the watcher (`contracts/watcher-assistant.openapi.yaml`), and
   the feed with filters, unread tracking, dismiss and on-demand cached scoring are
-  implemented; baseline tracing and the local two-repo demo dataset remain.
+  implemented, as is baseline OpenTelemetry tracing (export off by default; see
+  `docs/setup/observability.md`); the local two-repo demo dataset remains.
 - **Phase 3:** application tracking, personal insights, admin analytics, accessibility and UI
   polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

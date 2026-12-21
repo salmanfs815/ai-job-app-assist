@@ -10,6 +10,7 @@ from app.api.routers import analyze, feed, health, internal, me, resumes, usage,
 from app.core.errors import install_error_handlers, problem_response, retry_extensions
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
+from app.core.telemetry import setup_telemetry
 from app.repositories.base import RepositoryError
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None, container: AppContainer | None 
         expose_headers=EXPOSED_HEADERS,
     )
 
+    setup_telemetry(app, settings)
     install_error_handlers(app)
 
     @app.exception_handler(RepositoryError)

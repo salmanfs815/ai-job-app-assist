@@ -88,6 +88,14 @@ class Settings(BaseSettings):
     watcher_hmac_secret: str = ""
     watcher_hmac_secret_previous: str = ""
 
+    # --- Observability (ADR 0009) ---------------------------------------------------------
+    # Export is off by default ($0 constraint). console = local stdout spans;
+    # otlp = send to OTEL_EXPORTER_OTLP_ENDPOINT (local Jaeger/collector).
+    otel_service_name: str = "ai-job-app-assist-api"
+    otel_traces_exporter: Literal["none", "console", "otlp"] = "none"
+    otel_exporter_otlp_endpoint: str = ""
+    otel_traces_sampler_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+
     # --- Saved resumes -----------------------------------------------------------------
     max_resumes_per_user: int = Field(default=10, ge=1)
 
