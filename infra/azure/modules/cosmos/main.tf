@@ -134,10 +134,10 @@ locals {
     usage = { partition_key = "/userId", default_ttl = -1 }
   }
   phase2_containers = {
-    watchlists      = { partition_key = "/userId", default_ttl = null }
-    targets         = { partition_key = "/targetKey", default_ttl = null }
-    postings        = { partition_key = "/targetKey", default_ttl = null }
-    matches         = { partition_key = "/userId", default_ttl = null }
+    watchlists = { partition_key = "/userId", default_ttl = null }
+    targets    = { partition_key = "/targetKey", default_ttl = null }
+    postings   = { partition_key = "/targetKey", default_ttl = null }
+    matches    = { partition_key = "/userId", default_ttl = null }
     # TTL switched on (-1); each processed-event document sets its own 30-day ttl.
     processedEvents = { partition_key = "/eventId", default_ttl = -1 }
   }
@@ -195,7 +195,7 @@ output "database_name" {
 
 output "container_names" {
   value = {
-    results = azurerm_cosmosdb_sql_container.results.name
+    results         = azurerm_cosmosdb_sql_container.results.name
     users           = "users"
     resumes         = "resumes"
     usage           = "usage"

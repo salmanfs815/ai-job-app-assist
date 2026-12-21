@@ -10,10 +10,10 @@ resource "azurerm_resource_group" "main" {
 module "cosmos" {
   source = "./modules/cosmos"
 
-  resource_group_name   = azurerm_resource_group.main.name
-  location              = azurerm_resource_group.main.location
-  account_name          = var.cosmos_account_name
-  database_name         = var.cosmos_database_name
+  resource_group_name      = azurerm_resource_group.main.name
+  location                 = azurerm_resource_group.main.location
+  account_name             = var.cosmos_account_name
+  database_name            = var.cosmos_database_name
   create_app_containers    = var.enable_phase1
   create_phase2_containers = var.enable_phase1 && var.enable_phase2
 }
