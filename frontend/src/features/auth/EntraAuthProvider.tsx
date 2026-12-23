@@ -180,20 +180,34 @@ function EntraSession({ children }: { children: ReactNode }) {
   // sessionExpired must not latch forever: a silent-token failure or 401
   // during the redirect-return race (queries firing before redemption
   // settles) flips it, and without a reset the UI stays signed out even
-  // though a valid account is cached (issue #10). A present account after
-  // inProgress settles means sign-in worked; clear the flag.
+  // though a valid account is cached (issue #10). But the reset must be
+  // tied to the expiry itself, not to whenever inProgress happens to
+  // settle afterwards: an earlier version cleared the flag on the first
+  // settled render with an account, which raced a genuine silent-token
+  // failure and un-expired the same account (flaky CI, PR #13). So record
+  // the context at expiry time and only clear when that context changes:
+  // expiry happened while restoring (startup / handling the redirect) and
+  // has now settled with an account, or a different account than the one
+  // that expired has appeared. A genuinely dead refresh token expiring
+  // after settle, with the same account still present, stays expired
+  // instead of looping clear -> query -> expire.
   const accountId = account?.homeAccountId ?? null;
-  const previousAccountId = useRef<string | null>(null);
+  const restoring = inProgress === InteractionStatus.Startup || inProgress === InteractionStatus.HandleRedirect;
+  const accountIdRef = useRef(accountId);
+  const restoringRef = useRef(restoring);
+  useLayoutEffect(() => {
+    accountIdRef.current = accountId;
+    restoringRef.current = restoring;
+  }, [accountId, restoring]);
+  const expiredForAccountId = useRef<string | null>(null);
+  const expiredWhileRestoring = useRef(false);
   useEffect(() => {
-    // Only on account change, not continuously: a genuinely dead refresh
-    // token must stay expired instead of looping clear -> query -> expire.
-    if (accountId && accountId !== previousAccountId.current && inProgress === InteractionStatus.None) {
+    if (!sessionExpired || inProgress !== InteractionStatus.None || !accountId) return;
+    if (expiredWhileRestoring.current || accountId !== expiredForAccountId.current) {
+      expiredWhileRestoring.current = false;
       setSessionExpired(false);
     }
-    if (inProgress === InteractionStatus.None) {
-      previousAccountId.current = accountId;
-    }
-  }, [accountId, inProgress]);
+  }, [sessionExpired, accountId, inProgress]);
 
   // State snapshot for issue #10: counts/booleans only, no account details.
   useEffect(() => {
@@ -204,6 +218,9 @@ function EntraSession({ children }: { children: ReactNode }) {
   }, [instance, accounts, inProgress, sessionExpired]);
 
   const expireSession = useCallback(() => {
+    // Snapshot the expiry context for the un-latch effect above.
+    expiredForAccountId.current = accountIdRef.current;
+    expiredWhileRestoring.current = restoringRef.current;
     setSessionExpired((alreadyExpired) => {
       if (!alreadyExpired) {
         toast.warning("Your session has expired", {
@@ -258,7 +275,6 @@ function EntraSession({ children }: { children: ReactNode }) {
     [instance, scopes, sessionExpired, expireSession, account],
   );
 
-  const restoring = inProgress === InteractionStatus.Startup || inProgress === InteractionStatus.HandleRedirect;
   const value = useMemo<AuthContextValue>(() => {
     const signedIn = Boolean(account) && !sessionExpired;
     return {
