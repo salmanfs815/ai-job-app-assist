@@ -1,6 +1,6 @@
 import { AuthError, type AccountInfo, type IPublicClientApplication } from "@azure/msal-browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
@@ -43,11 +43,16 @@ function fakeClient(overrides: Partial<IPublicClientApplication> = {}): IPublicC
 }
 
 function SignInButton() {
-  const { signIn } = useAuth();
+  const { signIn, status, sessionExpired } = useAuth();
   return (
-    <button type="button" onClick={() => void signIn()}>
-      Sign in
-    </button>
+    <>
+      <div>
+        status:{status} expired:{String(sessionExpired)}
+      </div>
+      <button type="button" onClick={() => void signIn()}>
+        Sign in
+      </button>
+    </>
   );
 }
 
@@ -68,7 +73,7 @@ describe("EntraAuthProvider", () => {
     });
     renderProvider(client);
 
-    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
 
     expect(toast.error).toHaveBeenCalledWith(
       "Sign-in could not start",
@@ -85,9 +90,56 @@ describe("EntraAuthProvider", () => {
     });
     renderProvider(client);
 
+    await screen.findByRole("button", { name: "Sign in" });
     await api.getQuota();
 
     expect(mock.headersFor("GET /quota")?.get("Authorization")).toBe("Bearer token-1");
     expect(setActiveAccount).toHaveBeenCalledWith(account);
+  });
+
+  it("degrades to guest mode instead of crashing when MSAL initialization fails", async () => {
+    const client = fakeClient({
+      initialize: vi.fn(() => Promise.reject(new Error("storage blocked"))),
+      getActiveAccount: vi.fn(() => {
+        throw new Error("storage blocked");
+      }),
+      getAllAccounts: vi.fn(() => {
+        throw new Error("storage blocked");
+      }),
+    });
+    renderProvider(client);
+
+    expect(await screen.findByText(/status:signedOut/)).toBeTruthy();
+  });
+
+  it("expires the session instead of throwing when silent token acquisition fails", async () => {
+    const mock = mockApi({ "GET /quota": userQuota });
+    const client = fakeClient({
+      getAllAccounts: vi.fn(() => [account]),
+      acquireTokenSilent: vi.fn(() => Promise.reject(new AuthError("network_error", "corr-2", "discovery failed"))),
+    });
+    renderProvider(client);
+
+    await screen.findByRole("button", { name: "Sign in" });
+    await api.getQuota();
+
+    expect(mock.headersFor("GET /quota")?.get("Authorization")).toBeNull();
+    await waitFor(() => expect(screen.getByText(/expired:true/)).toBeTruthy());
+  });
+
+  it("uses the React-state account when cache reads return none at request time", async () => {
+    const mock = mockApi({ "GET /quota": userQuota });
+    let cacheReads = 0;
+    const client = fakeClient({
+      // Account present while msal-react populates its state, then cache reads
+      // come back empty (unhydrated/blocked storage) at request time.
+      getAllAccounts: vi.fn(() => (++cacheReads <= 2 ? [account] : [])),
+    });
+    renderProvider(client);
+
+    await screen.findByText(/status:signedIn/);
+    await api.getQuota();
+
+    expect(mock.headersFor("GET /quota")?.get("Authorization")).toBe("Bearer token-1");
   });
 });

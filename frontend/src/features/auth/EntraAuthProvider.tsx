@@ -1,7 +1,6 @@
 import {
   AuthError,
   EventType,
-  InteractionRequiredAuthError,
   InteractionStatus,
   PublicClientApplication,
   type AccountInfo,
@@ -12,7 +11,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { AuthContext, type AuthContextValue, type AuthUser } from "@/features/auth/auth-context";
+import { Spinner } from "@/components/ui/feedback";
+import { AuthContext, guestOnlyAuth, type AuthContextValue, type AuthUser } from "@/features/auth/auth-context";
 import { configureApiAuth } from "@/lib/api";
 import { config, entraKnownAuthorities } from "@/lib/config";
 
@@ -47,11 +47,32 @@ function toUser(account: AccountInfo): AuthUser {
   };
 }
 
+/**
+ * Account reads touch browser storage, which can throw when storage is blocked
+ * or partitioned (observed 2026-12-22: fresh profiles crashed to a blank page /
+ * error card on load). Never let a storage read take the whole app down.
+ */
+function safeActiveAccount(instance: IPublicClientApplication): AccountInfo | null {
+  try {
+    return instance.getActiveAccount();
+  } catch {
+    return null;
+  }
+}
+
+function safeAllAccounts(instance: IPublicClientApplication): AccountInfo[] {
+  try {
+    return instance.getAllAccounts();
+  } catch {
+    return [];
+  }
+}
+
 function EntraSession({ children }: { children: ReactNode }) {
   const { instance, accounts, inProgress } = useMsal();
   const queryClient = useQueryClient();
   const [sessionExpired, setSessionExpired] = useState(false);
-  const account = instance.getActiveAccount() ?? accounts[0] ?? null;
+  const account = safeActiveAccount(instance) ?? accounts[0] ?? null;
   const scopes = useMemo(() => [config.entra.apiScope], []);
 
   // A layout effect for the same reason as configureApiAuth below: child queries
@@ -59,7 +80,13 @@ function EntraSession({ children }: { children: ReactNode }) {
   // active, or their requests go out with no Authorization header and 401 even
   // though the UI shows the user as signed in (observed 2026-12-22).
   useLayoutEffect(() => {
-    if (!instance.getActiveAccount() && accounts[0]) instance.setActiveAccount(accounts[0]);
+    if (!safeActiveAccount(instance) && accounts[0]) {
+      try {
+        instance.setActiveAccount(accounts[0]);
+      } catch {
+        // Storage unavailable; token fetch falls back to the React account below.
+      }
+    }
   }, [instance, accounts]);
 
   // Surface sign-in failures instead of landing back signed out with no explanation
@@ -114,7 +141,7 @@ function EntraSession({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     queryClient.clear();
     try {
-      await instance.logoutRedirect({ account: instance.getActiveAccount() ?? instance.getAllAccounts()[0] ?? null });
+      await instance.logoutRedirect({ account: safeActiveAccount(instance) ?? safeAllAccounts(instance)[0] ?? null });
     } catch (error) {
       const code = error instanceof AuthError ? error.errorCode : null;
       toast.error("Sign-out could not start", {
@@ -150,27 +177,39 @@ function EntraSession({ children }: { children: ReactNode }) {
     () =>
       configureApiAuth({
         getAuthHeaders: async (): Promise<Record<string, string>> => {
-          // Fall back to any cached account, matching what the UI treats as
-          // signed in. Relying on the active account alone sent tokenless
-          // requests (and 401s) when it had not been set yet (2026-12-22).
-          const active = instance.getActiveAccount() ?? instance.getAllAccounts()[0] ?? null;
-          if (active && !instance.getActiveAccount()) instance.setActiveAccount(active);
-          if (!active || sessionExpired) return {};
+          if (sessionExpired) return {};
+          // MSAL's cache is hydrated asynchronously by initialize(); reading
+          // accounts before it settles can return none even though the UI
+          // already shows the user as signed in, sending tokenless requests
+          // that 401 (observed 2026-12-22). Wait for it, then fall back
+          // through active -> any cached -> the account React state holds.
+          await instance.initialize().catch(() => undefined);
+          const active = safeActiveAccount(instance) ?? safeAllAccounts(instance)[0] ?? account;
+          if (!active) return {};
+          if (!safeActiveAccount(instance)) {
+            try {
+              instance.setActiveAccount(active);
+            } catch {
+              // Storage unavailable; acquireTokenSilent takes the account directly.
+            }
+          }
           try {
             const result = await instance.acquireTokenSilent({ scopes, account: active });
             return { Authorization: `Bearer ${result.accessToken}` };
           } catch (error) {
-            if (error instanceof InteractionRequiredAuthError) {
-              // The refresh token is gone or was revoked: continue as a guest and ask to sign in.
-              expireSession();
-              return {};
-            }
-            throw error;
+            // Any silent-token failure (interaction required, discovery/network
+            // failure, blocked storage) means we cannot authenticate this
+            // request. Expire the session and continue as a guest instead of
+            // throwing, which broke queries with no path back to sign-in.
+            const code = error instanceof AuthError ? error.errorCode : null;
+            console.error("Silent token acquisition failed:", code ?? error);
+            expireSession();
+            return {};
           }
         },
         onUnauthorized: expireSession,
       }),
-    [instance, scopes, sessionExpired, expireSession],
+    [instance, scopes, sessionExpired, expireSession, account],
   );
 
   const restoring = inProgress === InteractionStatus.Startup || inProgress === InteractionStatus.HandleRedirect;
@@ -199,6 +238,40 @@ export default function EntraAuthProvider({
   client?: IPublicClientApplication;
 }) {
   const instance = client ?? (sharedClient ??= createClient());
+  // Initialize before mounting MsalProvider: initialize() hydrates the token
+  // cache from browser storage, and msal-react reads accounts from that cache
+  // in its event reducer. When storage is blocked/partitioned, initialize()
+  // rejects and those reads throw during render, crashing the whole app to a
+  // blank page (fresh profiles, 2026-12-22). Degrade to guest mode instead:
+  // the demo still works, only sign-in is unavailable.
+  const [initState, setInitState] = useState<"pending" | "ready" | "failed">("pending");
+  useEffect(() => {
+    let cancelled = false;
+    instance
+      .initialize()
+      .then(() => {
+        if (!cancelled) setInitState("ready");
+      })
+      .catch((error: unknown) => {
+        console.error("MSAL initialization failed; continuing as guest:", error);
+        if (!cancelled) setInitState("failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instance]);
+
+  if (initState === "pending") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center gap-2 text-muted-foreground" role="status">
+        <Spinner />
+        <span>Loading…</span>
+      </div>
+    );
+  }
+  if (initState === "failed") {
+    return <AuthContext value={guestOnlyAuth}>{children}</AuthContext>;
+  }
   return (
     <MsalProvider instance={instance}>
       <EntraSession>{children}</EntraSession>
