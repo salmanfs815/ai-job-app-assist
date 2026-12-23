@@ -67,6 +67,13 @@ The API expects `issuer` to be `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2
 keys at `jwks_uri` = `https://<subdomain>.ciamlogin.com/<tenant-id>/discovery/v2.0/keys`.
 If either differs, set `ENTRA_ISSUER` / `ENTRA_JWKS_URI` on the API to the values shown.
 
+The frontend does not fetch this document: it passes the same endpoints to MSAL as
+`authorityMetadata` (`entraAuthorityMetadata` in `frontend/src/lib/config.ts`), so Sign in
+redirects without waiting on a discovery request that can stall. Check that
+`authorization_endpoint`, `token_endpoint` and `end_session_endpoint` in the output above
+match `https://<subdomain>.ciamlogin.com/<tenant-id>/oauth2/v2.0/{authorize,token,logout}`;
+if they don't, update that function.
+
 ## 5. Configure the API (Terraform, `infra/azure`)
 
 Set these GitHub **repository variables** (Settings → Secrets and variables → Actions →

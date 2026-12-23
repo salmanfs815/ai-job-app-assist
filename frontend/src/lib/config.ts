@@ -27,6 +27,30 @@ export function entraKnownAuthorities(tenantSubdomain: string, tenantId: string)
   return [...new Set([tenantSubdomain, tenantId].filter(Boolean).map((host) => `${host}.ciamlogin.com`))];
 }
 
+/**
+ * The tenant's OpenID endpoints, handed to MSAL as `authorityMetadata` so it never has to
+ * fetch `.well-known/openid-configuration` before redirecting to sign-in.
+ *
+ * Without this, every page load's first `loginRedirect`/`logoutRedirect` waits on that
+ * discovery fetch (MSAL keeps the result in memory only), and the fetch has no timeout. When
+ * it stalls, the redirect never starts and never rejects: Sign in just re-renders, with no
+ * toast and no console output (issue #10). With the endpoints known up front, the redirect
+ * starts right after PKCE generation, with no network round trip.
+ *
+ * The values mirror what `https://{subdomain}.ciamlogin.com/{tenant-id}/v2.0/.well-known/openid-configuration`
+ * returns for an External ID tenant (see docs/setup/entra-external-id.md, step 4).
+ */
+export function entraAuthorityMetadata(tenantSubdomain: string, tenantId: string): string {
+  const base = `https://${tenantSubdomain}.ciamlogin.com/${tenantId}`;
+  return JSON.stringify({
+    authorization_endpoint: `${base}/oauth2/v2.0/authorize`,
+    token_endpoint: `${base}/oauth2/v2.0/token`,
+    end_session_endpoint: `${base}/oauth2/v2.0/logout`,
+    jwks_uri: `${base}/discovery/v2.0/keys`,
+    issuer: `https://${tenantId}.ciamlogin.com/${tenantId}/v2.0`,
+  });
+}
+
 export const config = {
   apiBaseUrl: (env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, ""),
   maxUploadBytes: Number(env.VITE_MAX_UPLOAD_BYTES ?? "5242880"),

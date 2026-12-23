@@ -13,8 +13,9 @@ import { toast } from "sonner";
 
 import { Spinner } from "@/components/ui/feedback";
 import { AuthContext, guestOnlyAuth, type AuthContextValue, type AuthUser } from "@/features/auth/auth-context";
+import { msalConfiguration } from "@/features/auth/msal-config";
 import { configureApiAuth } from "@/lib/api";
-import { config, entraKnownAuthorities } from "@/lib/config";
+import { config } from "@/lib/config";
 
 /**
  * Microsoft Entra External ID sign-in (authorization code flow with PKCE).
@@ -23,17 +24,7 @@ import { config, entraKnownAuthorities } from "@/lib/config";
  * The redirect URI is the MSAL v5 redirect bridge page (`/redirect.html`).
  */
 function createClient(): PublicClientApplication {
-  const authorityHost = `${config.entra.tenantSubdomain}.ciamlogin.com`;
-  return new PublicClientApplication({
-    auth: {
-      clientId: config.entra.spaClientId,
-      authority: `https://${authorityHost}/`,
-      knownAuthorities: entraKnownAuthorities(config.entra.tenantSubdomain, config.entra.tenantId),
-      redirectUri: `${window.location.origin}/redirect.html`,
-      postLogoutRedirectUri: window.location.origin,
-    },
-    cache: { cacheLocation: "localStorage" },
-  });
+  return new PublicClientApplication(msalConfiguration());
 }
 
 let sharedClient: PublicClientApplication | null = null;
@@ -126,7 +117,10 @@ function EntraSession({ children }: { children: ReactNode }) {
   // is assigned if the browser never leaves. Observed 2026-12-23 in Firefox:
   // Sign in silently re-rendered, no redirect, no toast, no console output —
   // then worked later with no change. A watchdog turns that silent hang into
-  // a visible, reportable failure instead of a dead button.
+  // a visible, reportable failure instead of a dead button. The discovery
+  // fetch itself is now skipped (msalConfiguration passes the tenant's
+  // endpoints as authorityMetadata, issue #10); the watchdog stays as a
+  // backstop for any other hang before navigation.
   const runRedirect = useCallback(
     async (kind: "sign-in" | "sign-out", start: () => Promise<void>) => {
       const label = kind === "sign-in" ? "Sign-in" : "Sign-out";
