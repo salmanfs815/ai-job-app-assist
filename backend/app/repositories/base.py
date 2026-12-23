@@ -109,6 +109,10 @@ class PostingRepository(Protocol):
 
     async def upsert(self, posting: Posting) -> Posting: ...
 
+    async def list_for_target(self, target_key: str) -> list[Posting]:
+        """Every stored posting for one board (one partition; re-matching only)."""
+        ...
+
 
 class MatchRepository(Protocol):
     async def get(self, user_id: str, posting_key: str) -> Match | None: ...

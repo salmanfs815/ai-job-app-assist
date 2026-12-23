@@ -196,3 +196,65 @@ def test_internal_endpoints_fail_closed_without_secret(make_client: ClientFactor
 def test_batch_over_100_events_is_whole_request_422(make_client: ClientFactory) -> None:
     client, _ = make_client(auth_mode="dev", watcher_hmac_secret=SECRET)
     assert post_batch(client, [event() for _ in range(101)]).status_code == 422
+
+
+def set_criteria(client: TestClient, headers: dict[str, str], keywords: list[str]) -> None:
+    response = client.put(
+        "/watchlist/criteria",
+        json={"includeKeywords": keywords, "excludeKeywords": [], "titleOnly": False, "locations": [], "remote": "any"},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_loosening_criteria_rematches_stored_postings(make_client: ClientFactory) -> None:
+    import asyncio
+
+    client, container = make_client(auth_mode="dev", watcher_hmac_secret=SECRET)
+    watch(client, ALICE, ["frontend"])  # backend posting is filtered out at ingestion
+    assert post_batch(client, [event()]).status_code == 200
+    assert asyncio.run(container.matches.list_for_user("dev-alice")) == []
+
+    set_criteria(client, ALICE, ["backend"])  # loosening brings the stored posting in
+    matches = asyncio.run(container.matches.list_for_user("dev-alice"))
+    assert [match.title for match in matches] == ["Senior Backend Engineer"]
+
+    set_criteria(client, ALICE, ["backend"])  # re-saving is idempotent, no duplicate
+    assert len(asyncio.run(container.matches.list_for_user("dev-alice"))) == 1
+
+    set_criteria(client, ALICE, ["frontend"])  # tightening never removes existing matches
+    assert len(asyncio.run(container.matches.list_for_user("dev-alice"))) == 1
+
+
+def test_adding_company_backfills_open_postings_but_not_dismissed_or_closed(
+    make_client: ClientFactory,
+) -> None:
+    import asyncio
+
+    from app.domain.postings import MatchStatus
+
+    client, container = make_client(auth_mode="dev", watcher_hmac_secret=SECRET)
+    watch(client, BOB, ["backend"])  # Bob's subscription gets the board ingested
+    closed = event(key="greenhouse:acme:2", externalId="2", title="Backend Engineer, Platform")
+    assert post_batch(client, [event(), closed]).status_code == 200
+    closed_event = event("posting.closed")
+    closed_event["posting"] = {"key": "greenhouse:acme:2", "platform": "greenhouse", "externalId": "2"}
+    assert post_batch(client, [closed_event]).status_code == 200
+
+    # Alice joins later with default (match-everything) criteria: the open posting
+    # is backfilled, the closed one is not surfaced.
+    response = client.post(
+        "/watchlist/companies",
+        json={"platform": "greenhouse", "token": "acme", "companyName": "Acme"},
+        headers=ALICE,
+    )
+    assert response.status_code == 201, response.text
+    matches = asyncio.run(container.matches.list_for_user("dev-alice"))
+    assert [match.posting_key for match in matches] == ["greenhouse:acme:1"]
+
+    # Dismissing then re-saving criteria does not resurface the match.
+    assert client.post("/feed/greenhouse:acme:1/dismiss", headers=ALICE).status_code == 200
+    set_criteria(client, ALICE, [])
+    matches = asyncio.run(container.matches.list_for_user("dev-alice"))
+    assert len(matches) == 1
+    assert matches[0].status is MatchStatus.DISMISSED

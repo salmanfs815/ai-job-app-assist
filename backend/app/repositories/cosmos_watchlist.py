@@ -191,6 +191,11 @@ class CosmosPostingRepository(_CosmosRepository):
         document = await self._read(posting_key, target_key)
         return self._from_document(document) if document is not None else None
 
+    async def list_for_target(self, target_key: str) -> list[Posting]:
+        # Postings are partitioned by targetKey, so this stays in one partition.
+        documents = await self._query("SELECT * FROM c", [], partition_key=target_key)
+        return [self._from_document(document) for document in documents]
+
     async def upsert(self, posting: Posting) -> Posting:
         compensation = posting.compensation
         await self._upsert(

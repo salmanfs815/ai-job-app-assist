@@ -197,6 +197,9 @@ class InMemoryPostingRepository:
         self._postings[posting.key] = posting
         return posting
 
+    async def list_for_target(self, target_key: str) -> list[Posting]:
+        return [posting for posting in self._postings.values() if posting.target_key == target_key]
+
 
 class InMemoryMatchRepository:
     def __init__(self) -> None:

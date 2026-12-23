@@ -15,3 +15,4 @@ next number; a changed decision gets a new record that supersedes the old one.
 | [0008](0008-terraform-with-imported-resources.md) | Terraform with imported resources | Accepted |
 | [0009](0009-opentelemetry-baseline-tracing.md) | OpenTelemetry for operations, Cosmos rollups for product analytics | Accepted |
 | [0010](0010-feed-scoring-cache-and-unread.md) | Feed scoring cache, quota charging and unread semantics | Accepted |
+| [0011](0011-rematch-on-watchlist-change.md) | Re-match stored postings when the watchlist changes | Accepted |
