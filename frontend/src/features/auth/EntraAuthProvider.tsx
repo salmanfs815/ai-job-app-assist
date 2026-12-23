@@ -54,7 +54,11 @@ function EntraSession({ children }: { children: ReactNode }) {
   const account = instance.getActiveAccount() ?? accounts[0] ?? null;
   const scopes = useMemo(() => [config.entra.apiScope], []);
 
-  useEffect(() => {
+  // A layout effect for the same reason as configureApiAuth below: child queries
+  // (the nav unread count fires on every page) must not run before an account is
+  // active, or their requests go out with no Authorization header and 401 even
+  // though the UI shows the user as signed in (observed 2026-12-22).
+  useLayoutEffect(() => {
     if (!instance.getActiveAccount() && accounts[0]) instance.setActiveAccount(accounts[0]);
   }, [instance, accounts]);
 
@@ -80,14 +84,50 @@ function EntraSession({ children }: { children: ReactNode }) {
     };
   }, [instance]);
 
+  // loginRedirect/logoutRedirect can reject before any navigation happens — most
+  // notably `interaction_in_progress` when an earlier sign-in or sign-out was
+  // interrupted and MSAL still considers it active. Callers fire these with
+  // `void`, so an unhandled rejection looks like the button did nothing except
+  // re-render (observed 2026-12-22). Surface the code instead, like the
+  // redirect-failure toast above.
   const signIn = useCallback(async () => {
+    const wasExpired = sessionExpired;
     setSessionExpired(false);
-    await instance.loginRedirect({ scopes });
-  }, [instance, scopes]);
+    try {
+      await instance.loginRedirect({ scopes });
+    } catch (error) {
+      setSessionExpired(wasExpired);
+      const code = error instanceof AuthError ? error.errorCode : null;
+      toast.error("Sign-in could not start", {
+        id: "sign-in-failed",
+        description:
+          code === "interaction_in_progress"
+            ? "An earlier sign-in or sign-out is still marked as in progress. Reload the page and try again; if it persists, clear this site's data in your browser."
+            : code
+              ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
+              : "Try again, and let us know if it keeps happening.",
+        duration: 20_000,
+      });
+    }
+  }, [instance, scopes, sessionExpired]);
 
   const signOut = useCallback(async () => {
     queryClient.clear();
-    await instance.logoutRedirect({ account: instance.getActiveAccount() });
+    try {
+      await instance.logoutRedirect({ account: instance.getActiveAccount() ?? instance.getAllAccounts()[0] ?? null });
+    } catch (error) {
+      const code = error instanceof AuthError ? error.errorCode : null;
+      toast.error("Sign-out could not start", {
+        id: "sign-out-failed",
+        description:
+          code === "interaction_in_progress"
+            ? "An earlier sign-in or sign-out is still marked as in progress. Reload the page and try again; if it persists, clear this site's data in your browser."
+            : code
+              ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
+              : "Try again, and let us know if it keeps happening.",
+        duration: 20_000,
+      });
+    }
   }, [instance, queryClient]);
 
   const expireSession = useCallback(() => {
@@ -110,7 +150,11 @@ function EntraSession({ children }: { children: ReactNode }) {
     () =>
       configureApiAuth({
         getAuthHeaders: async (): Promise<Record<string, string>> => {
-          const active = instance.getActiveAccount();
+          // Fall back to any cached account, matching what the UI treats as
+          // signed in. Relying on the active account alone sent tokenless
+          // requests (and 401s) when it had not been set yet (2026-12-22).
+          const active = instance.getActiveAccount() ?? instance.getAllAccounts()[0] ?? null;
+          if (active && !instance.getActiveAccount()) instance.setActiveAccount(active);
           if (!active || sessionExpired) return {};
           try {
             const result = await instance.acquireTokenSilent({ scopes, account: active });
