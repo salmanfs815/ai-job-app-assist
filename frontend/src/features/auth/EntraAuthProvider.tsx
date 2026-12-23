@@ -38,6 +38,9 @@ function createClient(): PublicClientApplication {
 
 let sharedClient: PublicClientApplication | null = null;
 
+/** How long a redirect may stay pending before we tell the user it stalled. */
+export const REDIRECT_WATCHDOG_MS = 8_000;
+
 function toUser(account: AccountInfo): AuthUser {
   const claims = account.idTokenClaims as { email?: string; oid?: string } | undefined;
   return {
@@ -117,45 +120,68 @@ function EntraSession({ children }: { children: ReactNode }) {
   // `void`, so an unhandled rejection looks like the button did nothing except
   // re-render (observed 2026-12-22). Surface the code instead, like the
   // redirect-failure toast above.
+  //
+  // They can also hang without rejecting: MSAL builds the authorize URL with a
+  // discovery fetch that has no timeout, and only rejects 30s after navigation
+  // is assigned if the browser never leaves. Observed 2026-12-23 in Firefox:
+  // Sign in silently re-rendered, no redirect, no toast, no console output —
+  // then worked later with no change. A watchdog turns that silent hang into
+  // a visible, reportable failure instead of a dead button.
+  const runRedirect = useCallback(
+    async (kind: "sign-in" | "sign-out", start: () => Promise<void>) => {
+      const label = kind === "sign-in" ? "Sign-in" : "Sign-out";
+      console.info(`${label} redirect started`);
+      const watchdog = window.setTimeout(() => {
+        console.error(
+          `${label} redirect still pending after ${REDIRECT_WATCHDOG_MS}ms; ` +
+            `inProgress=${inProgress}, visibility=${document.visibilityState}`,
+        );
+        toast.error(`${label} is taking longer than expected`, {
+          id: `${kind}-stalled`,
+          description:
+            "Microsoft sign-in did not open. Reload the page and try again; if it keeps happening, share this message.",
+          action: { label: "Reload", onClick: () => window.location.reload() },
+          duration: 20_000,
+        });
+      }, REDIRECT_WATCHDOG_MS);
+      try {
+        await start();
+        // Resolving without navigating is also a failure mode worth naming:
+        // on success the browser leaves and this line never runs.
+        console.error(`${label} redirect resolved without navigating`);
+      } catch (error) {
+        const code = error instanceof AuthError ? error.errorCode : null;
+        console.error(`${label} redirect failed:`, code ?? error);
+        toast.error(`${label} could not start`, {
+          id: `${kind}-failed`,
+          description:
+            code === "interaction_in_progress"
+              ? "An earlier sign-in or sign-out is still marked as in progress. Reload the page and try again; if it persists, clear this site's data in your browser."
+              : code
+                ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
+                : "Try again, and let us know if it keeps happening.",
+          duration: 20_000,
+        });
+      } finally {
+        window.clearTimeout(watchdog);
+      }
+    },
+    [inProgress],
+  );
+
   const signIn = useCallback(async () => {
-    const wasExpired = sessionExpired;
-    setSessionExpired(false);
-    try {
-      await instance.loginRedirect({ scopes });
-    } catch (error) {
-      setSessionExpired(wasExpired);
-      const code = error instanceof AuthError ? error.errorCode : null;
-      toast.error("Sign-in could not start", {
-        id: "sign-in-failed",
-        description:
-          code === "interaction_in_progress"
-            ? "An earlier sign-in or sign-out is still marked as in progress. Reload the page and try again; if it persists, clear this site's data in your browser."
-            : code
-              ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
-              : "Try again, and let us know if it keeps happening.",
-        duration: 20_000,
-      });
-    }
-  }, [instance, scopes, sessionExpired]);
+    // Do not clear sessionExpired here: on success the browser navigates away
+    // and the return load starts fresh, while clearing it first flips the UI
+    // to signed-in and fires tokenless queries if navigation then hangs.
+    await runRedirect("sign-in", () => instance.loginRedirect({ scopes }));
+  }, [instance, scopes, runRedirect]);
 
   const signOut = useCallback(async () => {
     queryClient.clear();
-    try {
-      await instance.logoutRedirect({ account: safeActiveAccount(instance) ?? safeAllAccounts(instance)[0] ?? null });
-    } catch (error) {
-      const code = error instanceof AuthError ? error.errorCode : null;
-      toast.error("Sign-out could not start", {
-        id: "sign-out-failed",
-        description:
-          code === "interaction_in_progress"
-            ? "An earlier sign-in or sign-out is still marked as in progress. Reload the page and try again; if it persists, clear this site's data in your browser."
-            : code
-              ? `Microsoft reported: ${code}. Try again, or share this code if it keeps happening.`
-              : "Try again, and let us know if it keeps happening.",
-        duration: 20_000,
-      });
-    }
-  }, [instance, queryClient]);
+    await runRedirect("sign-out", () =>
+      instance.logoutRedirect({ account: safeActiveAccount(instance) ?? safeAllAccounts(instance)[0] ?? null }),
+    );
+  }, [instance, queryClient, runRedirect]);
 
   const expireSession = useCallback(() => {
     setSessionExpired((alreadyExpired) => {

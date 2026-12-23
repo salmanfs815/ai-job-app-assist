@@ -1,12 +1,12 @@
 import { AuthError, type AccountInfo, type IPublicClientApplication } from "@azure/msal-browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
 import { useAuth } from "@/features/auth/auth-context";
-import EntraAuthProvider from "@/features/auth/EntraAuthProvider";
+import EntraAuthProvider, { REDIRECT_WATCHDOG_MS } from "@/features/auth/EntraAuthProvider";
 import { api } from "@/lib/api";
 import { mockApi, userQuota } from "@/test/utils";
 
@@ -78,6 +78,31 @@ describe("EntraAuthProvider", () => {
     expect(toast.error).toHaveBeenCalledWith(
       "Sign-in could not start",
       expect.objectContaining({ description: expect.stringContaining("still marked as in progress") }),
+    );
+  });
+
+  it("surfaces a stalled loginRedirect instead of silently doing nothing", async () => {
+    const client = fakeClient({
+      // MSAL's pre-navigation discovery fetch has no timeout, so this promise
+      // can stay pending forever with no toast and no console output.
+      loginRedirect: vi.fn(() => new Promise<void>(() => undefined)),
+    });
+    renderProvider(client);
+    const button = await screen.findByRole("button", { name: "Sign in" });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(REDIRECT_WATCHDOG_MS);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "Sign-in is taking longer than expected",
+      expect.objectContaining({ description: expect.stringContaining("did not open") }),
     );
   });
 
