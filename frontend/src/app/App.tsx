@@ -4,6 +4,7 @@ import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { Toaster } from "sonner";
 
+import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { routes } from "@/app/router";
 import { ThemeProvider, useTheme } from "@/app/theme";
 import { AuthProvider } from "@/features/auth/AuthProvider";
@@ -42,7 +43,9 @@ export function AppProviders({
   return (
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <AuthProvider mode={authMode}>{children}</AuthProvider>
+        <ErrorBoundary>
+          <AuthProvider mode={authMode}>{children}</AuthProvider>
+        </ErrorBoundary>
         <ThemedToaster />
       </QueryClientProvider>
     </ThemeProvider>
