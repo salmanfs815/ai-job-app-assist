@@ -119,6 +119,7 @@ async def test_posting_and_match_round_trip() -> None:
     )
     await postings.upsert(posting)
     assert await postings.get("lever:acme", "lever:acme:1") == posting
+    assert await postings.list_for_target("lever:acme") == [posting]
 
     match = Match.from_posting("alice", posting, NOW)
     await matches.upsert(match)

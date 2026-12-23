@@ -159,7 +159,7 @@ def build_container(settings: Settings) -> AppContainer:
             matches=match_repository,
             targets=target_repository,
         ),
-        watchlist=WatchlistService(watchlist_repository, target_repository),
+        watchlist=WatchlistService(watchlist_repository, target_repository, posting_repository, match_repository),
         feed=FeedService(
             matches=match_repository,
             postings=posting_repository,
