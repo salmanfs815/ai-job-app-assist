@@ -8,7 +8,7 @@ import {
 } from "@azure/msal-browser";
 import { MsalProvider, useMsal } from "@azure/msal-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { Spinner } from "@/components/ui/feedback";
@@ -176,6 +176,32 @@ function EntraSession({ children }: { children: ReactNode }) {
       instance.logoutRedirect({ account: safeActiveAccount(instance) ?? safeAllAccounts(instance)[0] ?? null }),
     );
   }, [instance, queryClient, runRedirect]);
+
+  // sessionExpired must not latch forever: a silent-token failure or 401
+  // during the redirect-return race (queries firing before redemption
+  // settles) flips it, and without a reset the UI stays signed out even
+  // though a valid account is cached (issue #10). A present account after
+  // inProgress settles means sign-in worked; clear the flag.
+  const accountId = account?.homeAccountId ?? null;
+  const previousAccountId = useRef<string | null>(null);
+  useEffect(() => {
+    // Only on account change, not continuously: a genuinely dead refresh
+    // token must stay expired instead of looping clear -> query -> expire.
+    if (accountId && accountId !== previousAccountId.current && inProgress === InteractionStatus.None) {
+      setSessionExpired(false);
+    }
+    if (inProgress === InteractionStatus.None) {
+      previousAccountId.current = accountId;
+    }
+  }, [accountId, inProgress]);
+
+  // State snapshot for issue #10: counts/booleans only, no account details.
+  useEffect(() => {
+    console.info(
+      `auth state: accounts=${accounts.length} active=${Boolean(safeActiveAccount(instance))} ` +
+        `inProgress=${inProgress} sessionExpired=${sessionExpired}`,
+    );
+  }, [instance, accounts, inProgress, sessionExpired]);
 
   const expireSession = useCallback(() => {
     setSessionExpired((alreadyExpired) => {

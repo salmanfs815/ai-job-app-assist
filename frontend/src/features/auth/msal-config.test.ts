@@ -64,3 +64,9 @@ describe("msalConfiguration", () => {
     expect(url.pathname).toMatch(/\/oauth2\/v2\.0\/logout$/);
   });
 });
+
+describe("msalConfiguration cache", () => {
+  it("uses sessionStorage so the cache needs no encryption cookie (issue #10)", () => {
+    expect(msalConfiguration(entra).cache?.cacheLocation).toBe("sessionStorage");
+  });
+});
