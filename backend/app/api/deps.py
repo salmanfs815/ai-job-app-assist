@@ -48,6 +48,9 @@ async def get_principal(request: Request, container: Container, client_ip: Clien
         )
     except (AuthenticationError, InvalidTokenError) as exc:
         code = exc.code if isinstance(exc, AuthenticationError) else "invalid_token"
+        # Which check failed (expiry, issuer, audience, unknown key...). The messages carry
+        # no token or user data, and without this a rejected sign-in leaves no server trace.
+        logger.warning("Rejected bearer token (%s): %s", code, exc)
         raise ProblemError(
             401,
             str(exc),

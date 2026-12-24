@@ -25,6 +25,7 @@ describe("api client", () => {
   });
 
   it("reports a rejected token to the auth provider", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mockApi({ "GET /me": () => jsonResponse({ code: "invalid_token", status: 401 }, 401) });
     const onUnauthorized = vi.fn();
     restore = configureApiAuth({
@@ -33,6 +34,45 @@ describe("api client", () => {
     });
 
     await expect(api.getMe()).rejects.toBeInstanceOf(ApiError);
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  // Issue #10: the first requests after the sign-in redirect were rejected, then a later
+  // token worked. One retry with a newly issued token keeps the user signed in.
+  it("retries a rejected token once with a new one and stays signed in when that works", async () => {
+    const mock = mockApi({
+      "GET /me": ({ headers }: { headers: Headers }) =>
+        headers.get("Authorization") === "Bearer fresh"
+          ? jsonResponse({ id: "user-1" })
+          : jsonResponse({ code: "invalid_token", status: 401, detail: "The token is not valid." }, 401),
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const getAuthHeaders = vi.fn(({ forceRefresh = false }: { forceRefresh?: boolean } = {}) =>
+      Promise.resolve({ Authorization: forceRefresh ? "Bearer fresh" : "Bearer cached" }),
+    );
+    const onUnauthorized = vi.fn();
+    restore = configureApiAuth({ getAuthHeaders, onUnauthorized });
+
+    await expect(api.getMe()).resolves.toMatchObject({ id: "user-1" });
+
+    expect(getAuthHeaders).toHaveBeenLastCalledWith({ forceRefresh: true });
+    expect(mock.calls).toEqual(["GET /me", "GET /me"]);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("invalid_token: The token is not valid."));
+  });
+
+  it("does not retry more than once when the new token is rejected too", async () => {
+    const mock = mockApi({ "GET /me": () => jsonResponse({ code: "invalid_token", status: 401 }, 401) });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onUnauthorized = vi.fn();
+    restore = configureApiAuth({
+      getAuthHeaders: () => Promise.resolve({ Authorization: "Bearer expired" }),
+      onUnauthorized,
+    });
+
+    await expect(api.getMe()).rejects.toBeInstanceOf(ApiError);
+    expect(mock.calls).toEqual(["GET /me", "GET /me"]);
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 

@@ -239,7 +239,7 @@ function EntraSession({ children }: { children: ReactNode }) {
   useLayoutEffect(
     () =>
       configureApiAuth({
-        getAuthHeaders: async (): Promise<Record<string, string>> => {
+        getAuthHeaders: async ({ forceRefresh = false } = {}): Promise<Record<string, string>> => {
           if (sessionExpired) return {};
           // MSAL's cache is hydrated asynchronously by initialize(); reading
           // accounts before it settles can return none even though the UI
@@ -257,7 +257,9 @@ function EntraSession({ children }: { children: ReactNode }) {
             }
           }
           try {
-            const result = await instance.acquireTokenSilent({ scopes, account: active });
+            // forceRefresh: the API rejected the cached token, so redeem the refresh
+            // token for a newly issued one instead of returning the same token again.
+            const result = await instance.acquireTokenSilent({ scopes, account: active, forceRefresh });
             return { Authorization: `Bearer ${result.accessToken}` };
           } catch (error) {
             // Any silent-token failure (interaction required, discovery/network

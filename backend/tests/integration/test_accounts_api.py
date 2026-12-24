@@ -1,5 +1,6 @@
 """Acceptance tests for §8.2 and §8.3: sign-in, guest mode, account deletion, saved resumes."""
 
+import logging
 import time
 from typing import Any
 
@@ -107,6 +108,17 @@ def test_invalid_tokens_are_rejected_with_401(
 
     assert_problem(response, 401, "invalid_token")
     assert response.headers["www-authenticate"].startswith("Bearer")
+
+
+def test_rejected_tokens_log_which_check_failed(
+    entra: tuple[TestClient, AppContainer, FakeJwks], key: SigningKey, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, _, _ = entra
+
+    with caplog.at_level(logging.WARNING, logger="app.api.deps"):
+        client.get("/me", headers=bearer(make_token(key, aud="another-api")))
+
+    assert "Rejected bearer token (invalid_token): The token was not issued for this API." in caplog.text
 
 
 def test_token_signed_by_an_untrusted_key_is_rejected(entra: tuple[TestClient, AppContainer, FakeJwks]) -> None:
