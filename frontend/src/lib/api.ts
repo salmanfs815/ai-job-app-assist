@@ -172,7 +172,11 @@ export interface ResolvedCompany {
   openRoles: number;
 }
 
-type AuthHeadersProvider = () => Promise<Record<string, string>>;
+/**
+ * Returns the headers to attach. `forceRefresh` asks for a newly issued token instead of a
+ * cached one; it is used once, to retry a request whose token the API rejected.
+ */
+type AuthHeadersProvider = (options?: { forceRefresh?: boolean }) => Promise<Record<string, string>>;
 type UnauthorizedHandler = (error: ApiError) => void;
 
 let authHeadersProvider: AuthHeadersProvider = () => Promise.resolve({});
@@ -202,29 +206,51 @@ interface RequestOptions {
 
 /** Performs a request and returns the raw response, throwing `ApiError` for non-2xx statuses. */
 export async function apiRequest(path: string, options: RequestOptions = {}): Promise<Response> {
-  const headers: Record<string, string> = { Accept: "application/json", ...(await authHeadersProvider()) };
   let body = options.body;
+  const contentHeaders: Record<string, string> = {};
   if (options.json !== undefined) {
-    headers["Content-Type"] = "application/json";
+    contentHeaders["Content-Type"] = "application/json";
     body = JSON.stringify(options.json);
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${config.apiBaseUrl}${path}`, {
-      method: options.method ?? "GET",
-      headers,
-      body,
-      signal: options.signal,
-    });
-  } catch (error) {
-    if (isAbortError(error)) throw error;
-    throw new NetworkError();
+  const send = async (authHeaders: Record<string, string>): Promise<Response> => {
+    try {
+      return await fetch(`${config.apiBaseUrl}${path}`, {
+        method: options.method ?? "GET",
+        headers: { Accept: "application/json", ...contentHeaders, ...authHeaders },
+        body,
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new NetworkError();
+    }
+  };
+
+  let authHeaders = await authHeadersProvider();
+  let response = await send(authHeaders);
+
+  // A rejected token is retried once with a newly issued one before the session is
+  // treated as expired. Issue #10: right after the sign-in redirect, the first requests'
+  // token was rejected while a later one worked, so the user was asked to sign in twice.
+  if (response.status === 401 && "Authorization" in authHeaders) {
+    const rejected = await errorFromResponse(response, options.fallbackError ?? "The request failed.");
+    // The API's reason (code + message) names which token check failed. No token or user data.
+    const reason = typeof rejected.problem?.detail === "string" ? rejected.problem.detail : rejected.message;
+    console.warn(`API rejected the token for ${path}: ${rejected.code}: ${reason}`);
+    const refreshed = await authHeadersProvider({ forceRefresh: true });
+    if (!("Authorization" in refreshed)) {
+      unauthorizedHandler(rejected);
+      throw rejected;
+    }
+    authHeaders = refreshed;
+    response = await send(authHeaders);
+    if (response.ok) console.info(`Retry with a new token for ${path} succeeded`);
   }
 
   if (!response.ok) {
     const error = await errorFromResponse(response, options.fallbackError ?? "The request failed.");
-    if (error.isUnauthorized && "Authorization" in headers) unauthorizedHandler(error);
+    if (error.isUnauthorized && "Authorization" in authHeaders) unauthorizedHandler(error);
     throw error;
   }
   return response;
