@@ -50,6 +50,147 @@ VITE_API_BASE_URL=http://localhost:8000
 VITE_AUTH_MODE=dev
 ```
 
+## Seeded demo data (assistant alone)
+
+To see Phase 2 working without the watcher, Azure or an OpenAI key, start the
+stack with `SEED_DEMO_DATA=true`:
+
+PowerShell:
+
+```powershell
+$env:SEED_DEMO_DATA = "true"
+docker compose up --build
+```
+
+bash:
+
+```bash
+SEED_DEMO_DATA=true docker compose up --build
+```
+
+Open <http://localhost:3000>, click **Sign in** (the local "Demo User"), and the
+account is already populated with fictional, clearly labelled data:
+
+- **Watchlist**: two "(Demo)" companies (Greenhouse + Ashby) and match criteria
+  (backend / integration / platform, Vancouver or Canada, no intern titles).
+- **Feed**: four matching postings — three unread, one already read, one of the
+  unread ones already closed — plus a dismissed posting under the dismissed
+  filter. A fifth seeded posting (a designer role) is filtered out by the
+  criteria and never appears. Scoring a posting works against the seeded
+  resume in mock mode.
+- **Resumes**: one default "Demo resume (fictional)".
+
+Seeding runs at API startup through the same watchlist/resume services and the
+watcher ingestion path (deterministic event IDs), so re-seeding or restarting
+never duplicates anything. It is opt-in and local-only by construction: the API
+refuses to start with `SEED_DEMO_DATA=true` unless `ENVIRONMENT=local`,
+`AUTH_MODE=dev` and `PERSISTENCE_ENABLED=false`, so it cannot seed production
+or a Cosmos database. Data is in memory, so restarting the stack reseeds from
+scratch. Without Docker, add `SEED_DEMO_DATA=true` to the backend command
+above (PowerShell: `$env:SEED_DEMO_DATA="true"`).
+
+The seeded board tokens are fictional — the watcher cannot fetch them — so turn
+seeding off for the integrated run below.
+
+## Integrated two-repo run (assistant + watcher)
+
+This runs the real Phase 2 loop locally: the watcher fetches a real public job
+board and pushes signed posting events to the assistant, which matches them
+into the Demo User's feed. Both repos cloned side by side; Docker for both.
+
+1. **Start the assistant** with a shared HMAC secret and seeding **off**.
+   PowerShell, in `ai-job-app-assist`:
+
+   ```powershell
+   $env:WATCHER_HMAC_SECRET = "local-dev-secret-change-me"
+   $env:SEED_DEMO_DATA = "false"
+   docker compose up --build
+   ```
+
+   bash:
+
+   ```bash
+   WATCHER_HMAC_SECRET=local-dev-secret-change-me SEED_DEMO_DATA=false docker compose up --build
+   ```
+
+   (Any string works locally; it just has to match step 3. Putting it in a
+   repo-root `.env` instead also works — Compose reads it either way.)
+
+2. **Watch a real board.** Open <http://localhost:3000>, sign in as the Demo
+   User, and on **Watchlist** add a company by careers URL — for example
+   `https://job-boards.greenhouse.io/gitlab` (a real public board, also used
+   in the watcher's `watchlist.example.yml`). Leave the criteria empty (or set
+   wide keywords and no locations) so the first run reliably produces matches.
+
+3. **Configure the watcher** for integrated mode. In `job-posting-watcher`,
+   copy the example watchlist (Compose mounts it; in assistant mode its boards
+   are ignored and the environment below overrides its sink switches) and
+   create `.env`:
+
+   PowerShell:
+
+   ```powershell
+   Copy-Item watchlist.example.yml watchlist.yml
+   ```
+
+   bash:
+
+   ```bash
+   cp watchlist.example.yml watchlist.yml
+   ```
+
+   `.env` in `job-posting-watcher` (git-ignored):
+
+   ```env
+   WATCHER_TARGETS_SOURCE=assistant
+   WATCHER_SINKS_ASSISTANT_ENABLED=true
+   WATCHER_SINKS_EMAIL_ENABLED=false
+   WATCHER_ASSISTANT_BASE_URL=http://host.docker.internal:8000
+   WATCHER_ASSISTANT_HMAC_SECRET=local-dev-secret-change-me
+   ```
+
+   `host.docker.internal` is how the watcher container reaches the assistant's
+   published port 8000 on the host (Docker Desktop on Windows/macOS). The
+   secret must match `WATCHER_HMAC_SECRET` from step 1 exactly; the assistant
+   fails closed (401) on a mismatch or an empty secret.
+
+4. **Run the watcher once** (in `job-posting-watcher`):
+
+   ```bash
+   docker compose up --build watcher
+   ```
+
+   This also starts its PostgreSQL. The watcher asks the assistant for watch
+   targets (`GET /internal/watch-targets`), fetches each board once, and
+   pushes the changes (`POST /internal/postings:batch`), then exits
+   (`WATCHER_MODE=once` is the default). Run it again with
+   `docker compose run --rm watcher`: with no board changes, nothing new is
+   pushed.
+
+5. **Verify.** Refresh **Feed** in the assistant: the board's postings that
+   match your criteria are there, marked unread. If the feed is empty, check
+   the watcher run's log output first (a 401 means the secrets differ; a
+   partial run names the board that failed), then narrow-check your criteria.
+
+Ports used by the two stacks: assistant frontend 3000, assistant API 8000,
+watcher PostgreSQL 5432, Mailpit 8025 (only if you also start it). On Linux
+Docker Engine, where `host.docker.internal` may not resolve, run the watcher
+on the host instead: `docker compose up -d postgres` in `job-posting-watcher`,
+set `WATCHER_ASSISTANT_BASE_URL=http://localhost:8000` in the environment, and
+run `.\mvnw.cmd spring-boot:run` (PowerShell) or `./mvnw spring-boot:run`
+(bash; Java 21). Its datasource defaults already point at
+`localhost:5432/watcher`.
+
+Tracing is optional and off by default in both services. To see one trace
+across the watcher → assistant hop, start the assistant with its Jaeger
+profile (`OTEL_TRACES_EXPORTER=otlp docker compose --profile observability up`,
+UI at <http://localhost:16686>) and add
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` to the
+watcher's `.env`. Details: [observability.md](observability.md). Do not also
+start the watcher's own `observability` profile at the same time — its Grafana
+(3000) and OTLP collector (4318) collide with the assistant's frontend and
+Jaeger ports.
+
 ## Checks (what CI runs)
 
 ```bash
@@ -77,6 +218,8 @@ most likely to change locally:
 | `RATE_LIMIT_ENABLED` | `true` | Per-IP token bucket. |
 | `TRUSTED_PROXY_HOPS` | 1 | Set 0 when nothing sits in front of the API. |
 | `PERSISTENCE_ENABLED` | `false` | `true` uses Cosmos DB instead of memory. |
+| `SEED_DEMO_DATA` | `false` | `true` seeds fictional Demo User data at startup (local + dev auth + in-memory only). |
+| `WATCHER_HMAC_SECRET` | empty | Shared secret for the watcher's `/internal/*` calls; empty fails closed. |
 
 ## Optional: Cosmos DB emulator
 

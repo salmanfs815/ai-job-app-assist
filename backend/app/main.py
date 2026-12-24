@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,9 +25,26 @@ def create_app(settings: Settings | None = None, container: AppContainer | None 
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
-    app = FastAPI(title="AI Job Application Assistant API", version="0.2.0")
-    app.state.container = container or build_container(settings)
-    container = app.state.container
+    container = container or build_container(settings)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if settings.seed_demo_data:
+            # Local-only fictional data for the Demo User; settings refuse the
+            # flag outside ENVIRONMENT=local + AUTH_MODE=dev + in-memory storage.
+            from app.services.demo_seed import seed_demo_data
+
+            await seed_demo_data(
+                users=container.users,
+                resumes=container.resumes,
+                watchlist=container.watchlist,
+                feed=container.feed,
+                ingestion=container.ingestion,
+            )
+        yield
+
+    app = FastAPI(title="AI Job Application Assistant API", version="0.2.0", lifespan=lifespan)
+    app.state.container = container
 
     # Middleware added last runs first. CORS must be outermost so that 429 responses
     # produced by the rate limiter still carry CORS headers and stay readable in the browser.

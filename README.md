@@ -86,8 +86,12 @@ docker compose up --build
 ```
 
 Open <http://localhost:3000>. No OpenAI key, Azure account or identity provider is needed:
-output is deterministic sample text and **Sign in** uses a local "Demo User". Live-reload
-setup, the Cosmos emulator and every setting: [docs/setup/local-development.md](docs/setup/local-development.md).
+output is deterministic sample text and **Sign in** uses a local "Demo User". Add
+`SEED_DEMO_DATA=true` to that last command (`$env:SEED_DEMO_DATA="true"` first on
+PowerShell) and the Demo User starts with a fictional watchlist, feed and saved resume, so
+the Phase 2 features are visible immediately. Seeded demo, the integrated two-repo local
+run with the watcher, live-reload setup, the Cosmos emulator and every setting:
+[docs/setup/local-development.md](docs/setup/local-development.md).
 
 ### Sign-in sequence
 
@@ -182,6 +186,8 @@ decision: [ADR 0008](docs/adr/0008-terraform-with-imported-resources.md).
 - **Deleting your data:** Settings → Delete account removes resumes, results and usage records.
 - The OpenAI key never reaches the browser. Generated Markdown is rendered without raw HTML.
 - Development sign-in cannot be enabled outside `ENVIRONMENT=local`; the API refuses to start.
+  The same applies to seeded demo data (`SEED_DEMO_DATA`), which additionally requires dev
+  sign-in and in-memory storage.
 
 ### Configuration
 
@@ -196,10 +202,12 @@ with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tr
 
 ### Roadmap
 
-- **Phase 2 (in progress):** watchlist of company job boards (Greenhouse, Lever, Ashby),
-  HMAC-signed ingestion from the watcher (`contracts/watcher-assistant.openapi.yaml`), and
-  the feed with filters, unread tracking, dismiss and on-demand cached scoring are
-  implemented, as is baseline OpenTelemetry tracing (export off by default; see
-  `docs/setup/observability.md`); the local two-repo demo dataset remains.
+- **Phase 2 (implemented):** watchlist of company job boards (Greenhouse, Lever, Ashby),
+  HMAC-signed ingestion from the watcher (`contracts/watcher-assistant.openapi.yaml`), the
+  feed with filters, unread tracking, dismiss and on-demand cached scoring, baseline
+  OpenTelemetry tracing (export off by default; see `docs/setup/observability.md`), and a
+  seeded local demo dataset plus integrated two-repo local run docs
+  (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
+  one-time setup in the watcher repo's `infra/azure/README.md`.
 - **Phase 3:** application tracking, personal insights, admin analytics, accessibility and UI
   polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

@@ -19,6 +19,12 @@ services:
       COSMOS_CONTAINER_NAME: ${COSMOS_CONTAINER_NAME:-results}
       # No reverse proxy locally: use the socket address for rate limiting.
       TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+      # Fictional Demo User data at startup (local + dev auth only; see
+      # docs/setup/local-development.md). Off unless explicitly enabled.
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # Shared secret for the watcher's /internal/* calls in the integrated
+      # two-repo local run. Empty fails closed.
+      WATCHER_HMAC_SECRET: ${WATCHER_HMAC_SECRET:-}
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
     ports:
