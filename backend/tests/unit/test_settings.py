@@ -26,6 +26,18 @@ def test_dev_auth_is_allowed_locally() -> None:
     assert make_settings(environment="local", auth_mode="dev").auth_mode == "dev"
 
 
+def test_demo_seeding_is_off_by_default_and_refused_outside_local_dev() -> None:
+    assert not make_settings(environment="production").seed_demo_data
+    assert make_settings(environment="local", auth_mode="dev", seed_demo_data=True).seed_demo_data
+    for overrides in (
+        {"environment": "production", "auth_mode": "entra"},
+        {"environment": "local", "auth_mode": "entra"},
+        {"environment": "local", "auth_mode": "dev", "persistence_enabled": True},
+    ):
+        with pytest.raises(ValidationError, match="SEED_DEMO_DATA=true is only allowed"):
+            make_settings(seed_demo_data=True, **overrides)
+
+
 def test_entra_endpoints_are_derived_from_the_tenant() -> None:
     settings = make_settings(
         entra_tenant_id="11111111-2222-3333-4444-555555555555",

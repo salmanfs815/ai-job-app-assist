@@ -99,6 +99,12 @@ class Settings(BaseSettings):
     # --- Saved resumes -----------------------------------------------------------------
     max_resumes_per_user: int = Field(default=10, ge=1)
 
+    # --- Local demo data (Phase 2 slice 4) -------------------------------------------------
+    # Seed the Demo User with fictional watchlist/feed/resume data at startup.
+    # Off by default; the validator below refuses it outside a local dev run
+    # with in-memory storage, so it can never seed a deployed environment.
+    seed_demo_data: bool = False
+
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT_ENV_FILE, extra="ignore")
 
     @model_validator(mode="after")
@@ -107,6 +113,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AUTH_MODE=dev is only allowed when ENVIRONMENT=local. "
                 "Refusing to start with fake authentication in a deployed environment."
+            )
+        if self.seed_demo_data and (self.environment != "local" or self.auth_mode != "dev" or self.persistence_enabled):
+            raise ValueError(
+                "SEED_DEMO_DATA=true is only allowed with ENVIRONMENT=local, AUTH_MODE=dev "
+                "and PERSISTENCE_ENABLED=false. Refusing to seed demo data anywhere else."
             )
         return self
 
