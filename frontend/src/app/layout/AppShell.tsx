@@ -1,4 +1,4 @@
-import { Briefcase, LogIn, LogOut, Menu, Monitor, Moon, Settings, Sun, X } from "lucide-react";
+import { Briefcase, ChartNoAxesColumn, LogIn, LogOut, Menu, Monitor, Moon, Settings, Sun, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useNavigate } from "react-router";
 
@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/feedback";
 import { useAuth } from "@/features/auth/auth-context";
 import { config } from "@/lib/config";
-import { useUnreadCount } from "@/lib/queries";
+import { useMe, useUnreadCount } from "@/lib/queries";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +91,7 @@ function ThemeToggle() {
 function UserMenu() {
   const { status, user, canSignIn, signIn, signOut } = useAuth();
   const navigate = useNavigate();
+  const me = useMe();
 
   if (!canSignIn) return null;
   if (status === "loading") return <Skeleton className="size-10 rounded-full" />;
@@ -126,6 +127,12 @@ function UserMenu() {
           ) : null}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* Only a shortcut: the API checks the role on every admin request. */}
+        {me.data?.roles.includes("Admin") ? (
+          <DropdownMenuItem onSelect={() => void navigate("/admin")}>
+            <ChartNoAxesColumn aria-hidden="true" /> Admin
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={() => void navigate("/settings")}>
           <Settings aria-hidden="true" /> Settings
         </DropdownMenuItem>

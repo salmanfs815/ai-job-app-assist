@@ -42,6 +42,7 @@ This creates:
 
 To give yourself the `Admin` role, sign up once (step 4), copy your user's object ID from
 **Users**, and re-apply with `-var 'admin_object_ids=["<object-id>"]'`.
+Sign out and in again to get a token with the role; **Admin** then appears in the account menu.
 
 Run `terraform output` and keep the values for steps 5 and 6.
 

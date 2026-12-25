@@ -6,36 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/feedback";
 import { STATUS_LABELS } from "@/features/feed/status";
-import { ChartCard, ColumnChart, RankedBars } from "@/features/insights/ChartCard";
+import { ChartCard, ColumnChart, RankedBars, Stat } from "@/components/charts/ChartCard";
 import type { Insights, MatchStatus } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatDay } from "@/lib/format";
 import { useInsights } from "@/lib/queries";
-
-function weekLabel(weekStart: string): string {
-  // A calendar date, not an instant: format it in UTC or it slips a day west of Greenwich.
-  return new Date(`${weekStart}T00:00:00Z`).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 function stageLabel(status: MatchStatus): string {
   return status === "new" ? "Matched" : STATUS_LABELS[status];
-}
-
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    // One plain element: a <dl> allows only a single wrapper around each term and its value.
-    <div className="rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:p-6">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1">
-        <span className="block text-3xl font-semibold">{value}</span>
-        <span className="mt-1 block text-sm text-muted-foreground">{note}</span>
-      </dd>
-    </div>
-  );
 }
 
 function MessageCard({ title, children }: { title: string; children: ReactNode }) {
@@ -113,11 +91,11 @@ function InsightsContent({ data }: { data: Insights }) {
           title="Matches per week"
           description="New matches in the last 12 weeks, by the Monday each week starts (UTC)."
           columns={["Week of", "Matches"]}
-          rows={data.weekly.map((week) => [weekLabel(week.weekStart), week.matches])}
+          rows={data.weekly.map((week) => [formatDay(week.weekStart), week.matches])}
         >
           <ColumnChart
             unit="Matches"
-            rows={data.weekly.map((week) => ({ label: weekLabel(week.weekStart), value: week.matches }))}
+            rows={data.weekly.map((week) => ({ label: formatDay(week.weekStart), value: week.matches }))}
           />
         </ChartCard>
         <ChartCard

@@ -83,14 +83,32 @@ class FakeContainer:
         if self.items.pop((partition_key, item), None) is None:
             raise CosmosResourceNotFoundError(message="Entity with the specified id does not exist")
 
-    def query_items(self, query: str, parameters: list[dict[str, Any]], **options: Any) -> list[dict[str, Any]]:
+    def patch_item(self, item: str, partition_key: str, patch_operations: list[dict[str, Any]]) -> dict[str, Any]:
+        document = self.read_item(item, partition_key)
+        assert len(patch_operations) <= 10  # the service's limit
+        for operation in patch_operations:
+            assert operation["op"] == "incr"
+            field = operation["path"].removeprefix("/")
+            document[field] = document.get(field, 0) + operation["value"]
+        return self._store(document)
+
+    def query_items(self, query: str, parameters: list[dict[str, Any]] | None = None, **options: Any) -> list[Any]:
         self._check()
+        if query == "SELECT VALUE COUNT(1) FROM c":
+            assert options.get("enable_cross_partition_query") is True
+            return [len(self.items)]
+        assert parameters is not None
         value = parameters[0]["value"]
         if "partition_key" in options:
             assert options["partition_key"] == value
         else:
             assert options.get("enable_cross_partition_query") is True
-        return [dict(item) for item in self.items.values() if item.get("userId") == value]
+        found = [dict(item) for item in self.items.values() if item.get("userId") == value]
+        if "@first" in query:
+            assert "c.id >= @first AND c.id <= @last" in query
+            first, last = parameters[1]["value"], parameters[2]["value"]
+            found = [item for item in found if first <= item["id"] <= last]
+        return found
 
 
 class FakeContainers:

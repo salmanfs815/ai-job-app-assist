@@ -136,6 +136,32 @@ export interface Insights {
   };
 }
 
+/** One UTC day of service-wide counts. */
+export interface AdminDay {
+  date: string;
+  signups: number;
+  activeUsers: number;
+  generations: number;
+  userGenerations: number;
+  guestGenerations: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  userQuotaRefusals: number;
+  guestQuotaRefusals: number;
+  budgetRefusals: number;
+  eventsApplied: number;
+  eventsRejected: number;
+}
+
+export interface AdminAnalytics {
+  accounts: number;
+  watchedBoards: number;
+  budget: { limitUsd: number; spentUsd: number; resetsAt: string };
+  /** Oldest first, today last. */
+  days: AdminDay[];
+}
+
 export interface FeedFilters {
   status?: MatchStatus | "";
   company?: string;
@@ -390,6 +416,9 @@ export const api = {
     }),
 
   getInsights: (signal?: AbortSignal) => apiJson<Insights>("/insights", { signal }),
+
+  getAdminAnalytics: (days: number, signal?: AbortSignal) =>
+    apiJson<AdminAnalytics>(`/admin/analytics?days=${days}`, { signal }),
 
   getWatchlist: (signal?: AbortSignal) => apiJson<Watchlist>("/watchlist", { signal }),
 

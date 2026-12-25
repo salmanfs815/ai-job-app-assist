@@ -23,8 +23,14 @@ function toUser(name: string): AuthUser {
   };
 }
 
+/** The Demo User is an admin, so every page can be tried locally. Other names are plain users. */
+function devHeaders(name: string | null): Record<string, string> {
+  if (!name) return {};
+  return name === DEV_USER_NAME ? { "X-Dev-User": name, "X-Dev-Roles": "Admin" } : { "X-Dev-User": name };
+}
+
 /**
- * Local development sign-in: no identity provider, just an `X-Dev-User` header that the
+ * Local development sign-in: no identity provider, just `X-Dev-*` headers that the
  * API honours only when it runs with AUTH_MODE=dev and ENVIRONMENT=local.
  */
 export function DevAuthProvider({ children }: { children: ReactNode }) {
@@ -36,7 +42,7 @@ export function DevAuthProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(
     () =>
       configureApiAuth({
-        getAuthHeaders: () => Promise.resolve<Record<string, string>>(name ? { "X-Dev-User": name } : {}),
+        getAuthHeaders: () => Promise.resolve(devHeaders(name)),
         onUnauthorized: () => undefined,
       }),
     [name],

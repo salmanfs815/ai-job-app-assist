@@ -14,6 +14,7 @@ from typing import Any, Literal, overload
 
 from app.core.clock import Clock, utc_now
 from app.domain.postings import Compensation, EventType, Match, Posting
+from app.domain.rollups import Metric
 from app.domain.watchlist import Platform, RemoteType, WatchlistValidationError
 from app.repositories.base import (
     MatchRepository,
@@ -22,6 +23,7 @@ from app.repositories.base import (
     TargetRepository,
     WatchlistRepository,
 )
+from app.services.rollups import RollupRecorder
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,7 @@ class IngestionService:
         targets: TargetRepository,
         watchlists: WatchlistRepository,
         processed_events: ProcessedEventRepository,
+        rollups: RollupRecorder | None = None,
         clock: Clock = utc_now,
     ) -> None:
         self._postings = postings
@@ -60,6 +63,7 @@ class IngestionService:
         self._targets = targets
         self._watchlists = watchlists
         self._processed = processed_events
+        self._rollups = rollups
         self._clock = clock
 
     async def ingest_batch(self, events: list[Any]) -> list[EventResult]:
@@ -80,6 +84,13 @@ class IngestionService:
                 results.append(result)
             for status in ("applied", "duplicate", "rejected"):
                 span.set_attribute(f"ingest.{status}_count", sum(1 for r in results if r.status == status))
+            if self._rollups is not None:
+                await self._rollups.add(
+                    {
+                        Metric.EVENTS_APPLIED: sum(1 for r in results if r.status == "applied"),
+                        Metric.EVENTS_REJECTED: sum(1 for r in results if r.status == "rejected"),
+                    }
+                )
             return results
 
     async def _ingest_one(self, raw: Any) -> tuple[EventResult, dict[str, Any]]:

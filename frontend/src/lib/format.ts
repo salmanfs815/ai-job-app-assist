@@ -27,6 +27,21 @@ export function formatDate(value: string | Date, locale?: string): string {
   return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" });
 }
 
+/** A calendar date such as "2026-12-21", not an instant: read as UTC or it slips a day west of Greenwich. */
+export function formatDay(day: string, locale?: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** US dollars; small LLM costs keep up to four decimals. */
+export function formatUsd(value: number, locale?: string): string {
+  return value.toLocaleString(locale, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+}
+
 export function formatCount(value: number, noun: string): string {
   return `${value.toLocaleString()} ${noun}${value === 1 ? "" : "s"}`;
 }

@@ -133,6 +133,7 @@ sequenceDiagram
 | `PATCH /feed/{matchId}` | user | change the application status; `allowedStatuses` on each item lists the valid next steps |
 | `POST /feed/{matchId}/dismiss` | user | dismiss a posting (kept in history, hidden by default) |
 | `GET /insights` | user | weekly matches, companies, status funnel, days to applied, skill gaps; computed on request, no LLM |
+| `GET /admin/analytics?days=30` | `Admin` role | daily service totals: accounts, generations, cost, refusals, watcher events |
 | `GET /internal/watch-targets`, `POST /internal/postings:batch` | watcher (HMAC) | shared contract: `contracts/watcher-assistant.openapi.yaml` |
 
 Interactive docs: `/docs`. Errors are RFC 9457 `application/problem+json` with a stable
@@ -154,7 +155,7 @@ Design and trade-offs: [ADR 0003](docs/adr/0003-rate-limiting-and-spend-protecti
 | --- | --- | --- |
 | `users` | `/id` | one document per account |
 | `resumes` | `/userId` | extracted resume text and metadata (never the file) |
-| `usage` | `/userId` | one counter document per owner per UTC day; `userId = "global"` for the budget; per-item TTL |
+| `usage` | `/userId` | one counter document per owner per UTC day; `userId = "global"` for the budget, `"rollup"` for the daily admin totals; per-item TTL |
 | `results` | `/type` | generated results of signed-in users (existing container) |
 | `watchlists` | `/userId` | watched boards and match criteria |
 | `targets` | `/targetKey` | board subscribers; source for the watcher's target list |
@@ -188,7 +189,7 @@ decision: [ADR 0008](docs/adr/0008-terraform-with-imported-resources.md).
 
 - **Stored:** account ID, email and display name from the identity provider; saved resume text;
   generated results of signed-in users; daily usage counters; watchlist, matched postings
-  and cached scores; last feed visit.
+  and cached scores; last feed visit; daily service totals that identify no one.
 - **Not stored:** uploaded files, guest results, raw IP addresses (guests are counted by a
   salted hash that expires after two days), passwords (handled by Entra External ID).
 - **Not logged:** resume or job-description text, tokens.
@@ -218,5 +219,5 @@ with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tr
   seeded local demo dataset plus integrated two-repo local run docs
   (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
   one-time setup in the watcher repo's `infra/azure/README.md`.
-- **Phase 3 (in progress):** application tracking and personal insights (done), admin analytics,
+- **Phase 3 (in progress):** application tracking, personal insights and admin analytics (done),
   accessibility and UI polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

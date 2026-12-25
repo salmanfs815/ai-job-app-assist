@@ -14,6 +14,7 @@ from app.repositories.base import (
     ProcessedEventRepository,
     ResultsRepository,
     ResumeRepository,
+    RollupRepository,
     TargetRepository,
     UsageRepository,
     UserRepository,
@@ -24,16 +25,19 @@ from app.repositories.memory import (
     InMemoryPostingRepository,
     InMemoryProcessedEventRepository,
     InMemoryResumeRepository,
+    InMemoryRollupRepository,
     InMemoryTargetRepository,
     InMemoryUsageRepository,
     InMemoryUserRepository,
     InMemoryWatchlistRepository,
     NoopResultsRepository,
 )
+from app.services.admin import AdminService
 from app.services.feed import FeedService
 from app.services.ingestion import IngestionService
 from app.services.insights import InsightsService
 from app.services.resumes import ResumeService
+from app.services.rollups import RollupRecorder
 from app.services.usage import UsageService
 from app.services.users import UserService
 from app.services.watchlist import WatchlistService
@@ -52,6 +56,7 @@ class AppContainer:
     feed: FeedService
     ingestion: IngestionService
     insights: InsightsService
+    admin: AdminService
     board_resolver: BoardResolver
     matches: MatchRepository
     postings: PostingRepository
@@ -86,10 +91,12 @@ def build_container(settings: Settings) -> AppContainer:
     posting_repository: PostingRepository
     match_repository: MatchRepository
     processed_event_repository: ProcessedEventRepository
+    rollup_repository: RollupRepository
     if settings.persistence_enabled:
         # Imported lazily so local/mock runs do not need the Cosmos SDK configured.
         from app.repositories.cosmos import CosmosContainers, CosmosResultsRepository, CosmosUsageRepository
         from app.repositories.cosmos_accounts import CosmosResumeRepository, CosmosUserRepository
+        from app.repositories.cosmos_rollups import CosmosRollupRepository
         from app.repositories.cosmos_watchlist import (
             CosmosMatchRepository,
             CosmosPostingRepository,
@@ -118,6 +125,7 @@ def build_container(settings: Settings) -> AppContainer:
         processed_event_repository = CosmosProcessedEventRepository(
             containers, settings.cosmos_processed_events_container_name
         )
+        rollup_repository = CosmosRollupRepository(containers, settings.cosmos_usage_container_name)
     else:
         usage_repository = InMemoryUsageRepository()
         results = NoopResultsRepository()
@@ -128,18 +136,21 @@ def build_container(settings: Settings) -> AppContainer:
         posting_repository = InMemoryPostingRepository()
         match_repository = InMemoryMatchRepository()
         processed_event_repository = InMemoryProcessedEventRepository()
+        rollup_repository = InMemoryRollupRepository()
 
     llm = LLMClient(
         api_key=settings.openai_api_key,
         model=settings.openai_model,
         max_output_tokens=settings.llm_max_output_tokens,
     )
+    rollups = RollupRecorder(rollup_repository)
     usage = UsageService(
         usage_repository,
         user_daily_limit=settings.user_daily_generation_limit,
         guest_daily_limit=settings.guest_daily_generation_limit,
         daily_budget_usd=settings.global_daily_llm_budget_usd,
         price_override=_price_override(settings),
+        rollups=rollups,
     )
     resumes = ResumeService(resume_repository, max_per_user=settings.max_resumes_per_user)
 
@@ -160,6 +171,7 @@ def build_container(settings: Settings) -> AppContainer:
             watchlists=watchlist_repository,
             matches=match_repository,
             targets=target_repository,
+            rollups=rollups,
         ),
         watchlist=WatchlistService(watchlist_repository, target_repository, posting_repository, match_repository),
         feed=FeedService(
@@ -176,8 +188,16 @@ def build_container(settings: Settings) -> AppContainer:
             targets=target_repository,
             watchlists=watchlist_repository,
             processed_events=processed_event_repository,
+            rollups=rollups,
         ),
         insights=InsightsService(matches=match_repository, postings=posting_repository, resumes=resumes),
+        admin=AdminService(
+            rollups=rollup_repository,
+            usage_records=usage_repository,
+            usage=usage,
+            users=user_repository,
+            targets=target_repository,
+        ),
         board_resolver=stub_board_resolver() if settings.board_resolver == "stub" else BoardResolver(),
         matches=match_repository,
         postings=posting_repository,

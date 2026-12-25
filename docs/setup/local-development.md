@@ -20,7 +20,8 @@ Open <http://localhost:3000>. The API docs are at <http://localhost:8000/docs>.
 
 What you get: deterministic sample output instead of OpenAI (the UI shows a "Demo output"
 badge), in-memory storage, and **dev sign-in** (`AUTH_MODE=dev`): the **Sign in** button signs
-you in as "Demo User" so you can try saved resumes and settings.
+you in as "Demo User" so you can try saved resumes and settings. The Demo User has the
+`Admin` role, so **Admin** is in the account menu.
 
 ## Without Docker (live reload)
 
@@ -231,7 +232,7 @@ most likely to change locally:
 | --- | --- | --- |
 | `OPENAI_API_KEY` | empty | Empty = mock mode. |
 | `ENVIRONMENT` | `production` | Set `local` for development (required for dev sign-in). |
-| `AUTH_MODE` | `entra` | `dev` fakes users via `X-Dev-User`. |
+| `AUTH_MODE` | `entra` | `dev` fakes users via `X-Dev-User` (roles via `X-Dev-Roles`). |
 | `GUEST_DAILY_GENERATION_LIMIT` / `USER_DAILY_GENERATION_LIMIT` | 3 / 20 | Daily generations. |
 | `GLOBAL_DAILY_LLM_BUDGET_USD` | 1.00 | Estimated spend per UTC day before generation pauses. |
 | `RATE_LIMIT_ENABLED` | `true` | Per-IP token bucket. |

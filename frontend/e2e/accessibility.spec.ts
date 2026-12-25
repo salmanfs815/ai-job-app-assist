@@ -1,6 +1,6 @@
 import { expect, expectNoAxeViolations, signIn, test } from "./fixtures";
 
-for (const path of ["/", "/analyze", "/feed", "/watchlist", "/insights", "/resumes", "/settings"]) {
+for (const path of ["/", "/analyze", "/feed", "/watchlist", "/insights", "/resumes", "/settings", "/admin"]) {
   test(`${path} has no detectable WCAG 2.1 A or AA violations`, async ({ page }) => {
     await signIn(page);
     await page.goto(path);

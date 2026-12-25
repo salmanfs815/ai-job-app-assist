@@ -72,6 +72,16 @@ class CosmosUserRepository:
             return False
         return True
 
+    async def count(self) -> int:
+        def _count() -> int:
+            query = "SELECT VALUE COUNT(1) FROM c"
+            return sum(self._container.query_items(query=query, enable_cross_partition_query=True))  # type: ignore[arg-type]
+
+        try:
+            return await run_blocking(_count)
+        except CosmosResourceNotFoundError as exc:
+            raise RepositoryUnavailableError(f"Cosmos container '{self._name}' does not exist") from exc
+
 
 class CosmosResumeRepository:
     """``resumes`` container, partition key ``/userId``: one user's resumes share a partition."""

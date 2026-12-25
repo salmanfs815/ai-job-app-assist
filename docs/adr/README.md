@@ -19,3 +19,4 @@ next number; a changed decision gets a new record that supersedes the old one.
 | [0012](0012-application-status-pipeline.md) | Application status pipeline | Accepted |
 | [0013](0013-end-to-end-tests-on-the-mock-stack.md) | End-to-end tests run on the real stack in mock mode | Accepted |
 | [0014](0014-personal-insights.md) | Personal insights computed on request | Accepted |
+| [0015](0015-admin-analytics-rollups.md) | Admin analytics from daily rollups | Accepted |
