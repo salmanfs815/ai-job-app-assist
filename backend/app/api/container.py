@@ -32,6 +32,7 @@ from app.repositories.memory import (
 )
 from app.services.feed import FeedService
 from app.services.ingestion import IngestionService
+from app.services.insights import InsightsService
 from app.services.resumes import ResumeService
 from app.services.usage import UsageService
 from app.services.users import UserService
@@ -50,6 +51,7 @@ class AppContainer:
     watchlist: WatchlistService
     feed: FeedService
     ingestion: IngestionService
+    insights: InsightsService
     board_resolver: BoardResolver
     matches: MatchRepository
     postings: PostingRepository
@@ -175,6 +177,7 @@ def build_container(settings: Settings) -> AppContainer:
             watchlists=watchlist_repository,
             processed_events=processed_event_repository,
         ),
+        insights=InsightsService(matches=match_repository, postings=posting_repository, resumes=resumes),
         board_resolver=stub_board_resolver() if settings.board_resolver == "stub" else BoardResolver(),
         matches=match_repository,
         postings=posting_repository,

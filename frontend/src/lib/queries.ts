@@ -19,6 +19,7 @@ export const queryKeys = {
   feed: (identity: string, filters: FeedFilters) => ["feed", identity, filters] as const,
   feedItem: (identity: string, id: string) => ["feed", identity, "item", id] as const,
   unread: (identity: string) => ["feed", identity, "unread"] as const,
+  insights: (identity: string) => ["insights", identity] as const,
   watchlist: (identity: string) => ["watchlist", identity] as const,
 };
 
@@ -151,6 +152,16 @@ export function useScoreFeedItem() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.feedItem(identity, id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.quota(identity) });
     },
+  });
+}
+
+export function useInsights() {
+  const identity = useIdentityKey();
+  const { status } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.insights(identity),
+    queryFn: ({ signal }) => api.getInsights(signal),
+    enabled: status === "signedIn",
   });
 }
 
