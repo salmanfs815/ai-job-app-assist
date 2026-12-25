@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from app.domain.watchlist import Platform, Region
-from app.integrations.boards import BoardResolutionError, BoardResolver, detect_board
+from app.integrations.boards import BoardResolutionError, BoardResolver, detect_board, stub_board_resolver
 
 
 def resolver(handler) -> BoardResolver:  # type: ignore[no-untyped-def]
@@ -78,3 +78,16 @@ async def test_resolve_unknown_board_is_a_clean_error() -> None:
         await resolver(handler).resolve("https://boards.greenhouse.io/nope")
     with pytest.raises(BoardResolutionError, match="No Greenhouse, Lever or Ashby board"):
         await resolver(handler).resolve("nope")
+
+
+async def test_stub_resolver_answers_every_platform_without_the_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def no_network(*_args: object, **_kwargs: object) -> httpx.Response:
+        raise AssertionError("the stub resolver must not open a connection")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", no_network)
+    stub = stub_board_resolver()
+
+    for url in ("https://boards.greenhouse.io/acme", "https://jobs.lever.co/acme", "https://jobs.ashbyhq.com/acme"):
+        assert (await stub.resolve(url)).open_roles == 2
+    with pytest.raises(BoardResolutionError):
+        await stub.resolve("missing")

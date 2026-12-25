@@ -102,12 +102,18 @@ function UserMenu() {
   }
 
   const label = user.name ?? user.email ?? "Account";
+  const shortLabel = initials(user.name ?? user.email);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="secondary" size="icon" className="rounded-full" aria-label={`Account menu for ${label}`}>
+        <Button
+          variant="secondary"
+          size="icon"
+          className="rounded-full"
+          aria-label={`${shortLabel}: Account menu for ${label}`}
+        >
           <span aria-hidden="true" className="text-xs font-semibold">
-            {initials(user.name ?? user.email)}
+            {shortLabel}
           </span>
         </Button>
       </DropdownMenuTrigger>

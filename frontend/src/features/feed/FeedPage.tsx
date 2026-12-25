@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, EmptyState, Skeleton, Spinner } from "@/components/ui/feedback";
 import { Input, Label, NativeSelect } from "@/components/ui/form";
+import { StatusMenu } from "@/features/feed/StatusMenu";
 import { STATUS_LABELS } from "@/features/feed/status";
 import type { FeedFilters, FeedItem, MatchStatus } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
@@ -29,7 +30,6 @@ function FeedCard({ item }: { item: FeedItem }) {
             </h2>
             {item.unread ? <Badge>Unread</Badge> : null}
             {item.postingClosed ? <Badge variant="warning">No longer listed</Badge> : null}
-            <Badge variant="outline">{STATUS_LABELS[item.status]}</Badge>
             {item.latestScore ? (
               <Badge variant="success">
                 Score {item.latestScore.score}/100{item.latestScore.demo ? " (demo)" : ""}
@@ -42,22 +42,25 @@ function FeedCard({ item }: { item: FeedItem }) {
             matched {formatDate(item.createdAt)}
           </p>
         </div>
-        {item.status !== "dismissed" ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={dismiss.isPending}
-            aria-label={`Dismiss ${title}`}
-            onClick={() =>
-              dismiss.mutate(item.id, {
-                onSuccess: () => toast.success("Dismissed. Find it again with the Dismissed filter."),
-                onError: (cause) => toast.error(errorMessage(cause)),
-              })
-            }
-          >
-            <X aria-hidden="true" /> Dismiss
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          <StatusMenu item={item} />
+          {item.status !== "dismissed" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={dismiss.isPending}
+              aria-label={`Dismiss ${title}`}
+              onClick={() =>
+                dismiss.mutate(item.id, {
+                  onSuccess: () => toast.success("Dismissed. Find it again with the Dismissed filter."),
+                  onError: (cause) => toast.error(errorMessage(cause)),
+                })
+              }
+            >
+              <X aria-hidden="true" /> Dismiss
+            </Button>
+          ) : null}
+        </div>
       </div>
     </li>
   );

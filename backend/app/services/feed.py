@@ -1,4 +1,4 @@
-"""The feed: a user's matches, unread tracking, dismiss, and on-demand scoring.
+"""The feed: a user's matches, unread tracking, application status, and on-demand scoring.
 
 Unread semantics: a match is unread when it was created after the user's stored
 ``last_feed_visit_at`` (never visited = everything unread). ``GET /feed`` computes the
@@ -162,6 +162,13 @@ class FeedService:
         if dismissed is not match:
             await self._matches.upsert(dismissed)
         return dismissed
+
+    async def set_status(self, user: User, match_id: str, status: MatchStatus) -> FeedItem:
+        match = await self._get_match(user.id, match_id)
+        updated = match.with_status(status, self._clock())  # raises InvalidStatusTransitionError
+        if updated is not match:
+            await self._matches.upsert(updated)
+        return FeedItem(match=updated, unread=_is_unread(updated, user.last_feed_visit_at))
 
     async def score(
         self,

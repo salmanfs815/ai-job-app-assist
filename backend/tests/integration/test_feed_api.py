@@ -88,6 +88,7 @@ def test_feed_requires_sign_in(make_client: ClientFactory) -> None:
     assert client.get("/feed").status_code == 401
     assert client.get("/feed/greenhouse:acme:1").status_code == 401
     assert client.post("/feed/greenhouse:acme:1/dismiss", json={}).status_code == 401
+    assert client.patch("/feed/greenhouse:acme:1", json={"status": "saved"}).status_code == 401
     assert client.post("/feed/greenhouse:acme:1/score", json={}).status_code == 401
 
 
@@ -151,6 +152,7 @@ def test_feed_ownership_other_user_gets_404(make_client: ClientFactory) -> None:
     make_resume(client, BOB)
     assert client.get("/feed/greenhouse:acme:1", headers=BOB).status_code == 404
     assert client.post("/feed/greenhouse:acme:1/dismiss", headers=BOB).status_code == 404
+    assert client.patch("/feed/greenhouse:acme:1", json={"status": "saved"}, headers=BOB).status_code == 404
     assert client.post("/feed/greenhouse:acme:1/score", json={}, headers=BOB).status_code == 404
     assert client.get("/feed", headers=BOB).json()["items"] == []
 
@@ -174,6 +176,32 @@ def test_feed_detail_and_dismiss_history(make_client: ClientFactory) -> None:
     detail = client.get("/feed/greenhouse:acme:1", headers=ALICE).json()
     assert [change["status"] for change in detail["history"]] == ["new", "dismissed"]
     assert client.get("/feed", headers=ALICE).json()["items"] == []
+
+
+def test_status_pipeline_is_enforced_recorded_and_filterable(make_client: ClientFactory) -> None:
+    client, container = make_client(auth_mode="dev")
+    seed(container)
+    url = "/feed/greenhouse:acme:1"
+
+    applied = client.patch(url, json={"status": "applied"}, headers=ALICE)
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["status"] == "applied"
+    assert applied.json()["allowedStatuses"] == ["saved", "interviewing", "offer", "rejected", "dismissed"]
+
+    refused = client.patch(url, json={"status": "new"}, headers=ALICE)
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "invalid_status_transition"
+    assert refused.json()["allowedStatuses"] == applied.json()["allowedStatuses"]
+    assert client.patch(url, json={"status": "hired"}, headers=ALICE).status_code == 422
+
+    assert [i["status"] for i in client.get("/feed?status=applied", headers=ALICE).json()["items"]] == ["applied"]
+    assert client.get("/feed?status=saved", headers=ALICE).json()["items"] == []
+
+    # The dismiss endpoint and PATCH share the rules, and undo restores the earlier status.
+    assert client.post(f"{url}/dismiss", headers=ALICE).json()["allowedStatuses"] == ["applied"]
+    assert client.patch(url, json={"status": "applied"}, headers=ALICE).status_code == 200
+    history = client.get(url, headers=ALICE).json()["history"]
+    assert [change["status"] for change in history] == ["new", "applied", "dismissed", "applied"]
 
 
 def test_unread_count_peek_and_visit_stamp(make_client: ClientFactory) -> None:

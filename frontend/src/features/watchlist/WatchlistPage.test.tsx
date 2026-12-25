@@ -102,7 +102,7 @@ describe("watchlist page", () => {
     await userEvent.click(screen.getByRole("button", { name: /Check board/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No board found for that input.");
 
-    await userEvent.click(screen.getByRole("button", { name: "Stop watching Globex" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove Globex from your watchlist" }));
     expect(await screen.findByText("Stopped watching Globex.")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "No companies yet" })).toBeInTheDocument();
   });

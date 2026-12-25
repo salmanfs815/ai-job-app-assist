@@ -16,6 +16,7 @@ PROJECT_ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 Environment = Literal["local", "production"]
 AuthMode = Literal["entra", "dev"]
+BoardResolverMode = Literal["live", "stub"]
 
 
 class Settings(BaseSettings):
@@ -88,6 +89,10 @@ class Settings(BaseSettings):
     watcher_hmac_secret: str = ""
     watcher_hmac_secret_previous: str = ""
 
+    # --- Board lookup ---------------------------------------------------------------------
+    # stub = canned answers and no network, for end-to-end tests (local only).
+    board_resolver: BoardResolverMode = "live"
+
     # --- Observability (ADR 0009) ---------------------------------------------------------
     # Export is off by default ($0 constraint). console = local stdout spans;
     # otlp = send to OTEL_EXPORTER_OTLP_ENDPOINT (local Jaeger/collector).
@@ -119,6 +124,8 @@ class Settings(BaseSettings):
                 "SEED_DEMO_DATA=true is only allowed with ENVIRONMENT=local, AUTH_MODE=dev "
                 "and PERSISTENCE_ENABLED=false. Refusing to seed demo data anywhere else."
             )
+        if self.board_resolver == "stub" and self.environment != "local":
+            raise ValueError("BOARD_RESOLVER=stub is only allowed when ENVIRONMENT=local.")
         return self
 
     @property

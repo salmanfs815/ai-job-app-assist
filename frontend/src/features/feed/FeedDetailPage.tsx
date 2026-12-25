@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Alert, Badge, EmptyState, Skeleton, Spinner } from "@/components/ui/feedback";
 import { Label, NativeSelect } from "@/components/ui/form";
 import type { AnalyzePrefill } from "@/features/analyze/prefill";
+import { StatusMenu } from "@/features/feed/StatusMenu";
 import { STATUS_LABELS } from "@/features/feed/status";
 import type { ScoreResult } from "@/lib/api";
 import { ApiError, errorMessage } from "@/lib/errors";
@@ -120,7 +121,6 @@ export default function FeedDetailPage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
           {item.unread ? <Badge>Unread</Badge> : null}
           {item.postingClosed ? <Badge variant="warning">No longer listed</Badge> : null}
-          <Badge variant="outline">{STATUS_LABELS[item.status]}</Badge>
         </div>
         <p className="text-pretty text-muted-foreground">
           {[
@@ -139,6 +139,25 @@ export default function FeedDetailPage() {
           {item.publishedAt ? ` · posted ${formatDate(item.publishedAt)}` : ""}
         </p>
       </header>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Application status</CardTitle>
+          <CardDescription>
+            Track this application. Its history stays even if the posting is taken down.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <StatusMenu item={item} />
+          <ol aria-label="Status history" className="space-y-1 text-sm text-muted-foreground">
+            {item.history.map((change, index) => (
+              <li key={`${index}-${change.at}`}>
+                {STATUS_LABELS[change.status]} · {formatDate(change.at)}
+              </li>
+            ))}
+          </ol>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

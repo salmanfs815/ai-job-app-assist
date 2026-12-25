@@ -26,6 +26,7 @@ Every error response is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `appl
 | <a id="usage_unavailable"></a>`usage_unavailable` | 503 | Limits could not be checked, so the generation was refused. | `retryAfterSeconds` |
 | <a id="validation_error"></a>`validation_error` | 422 | The request body is invalid. | `errors[]` with `field` and `message` |
 | <a id="match_not_found"></a>`match_not_found` | 404 | The posting is not in the caller's feed (another user's match looks the same). | |
+| <a id="invalid_status_transition"></a>`invalid_status_transition` | 409 | The posting cannot move from its current status to the requested one. | `allowedStatuses` |
 | <a id="resume_not_found"></a>`resume_not_found` | 404 | The saved resume does not exist for the caller. | |
 | <a id="no_saved_resume"></a>`no_saved_resume` | 422 | Scoring needs a saved resume first. | |
 | <a id="posting_description_unavailable"></a>`posting_description_unavailable` | 422 | The posting has no description text to score against. Nothing was charged. | |

@@ -322,7 +322,7 @@ export default function WatchlistPage() {
                       variant="outline"
                       size="sm"
                       disabled={remove.isPending}
-                      aria-label={`Stop watching ${company.companyName ?? company.token}`}
+                      aria-label={`Remove ${company.companyName ?? company.token} from your watchlist`}
                       onClick={() =>
                         remove.mutate(
                           { platform: company.platform, token: company.token },
