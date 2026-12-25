@@ -52,9 +52,13 @@ def http_jwks_fetcher(jwks_uri: str, *, timeout_seconds: float = 5.0) -> JwksFet
 class JwksCache:
     """Caches signing keys by ``kid``.
 
-    Keys are refreshed when they expire or when a token references an unknown ``kid``
-    (key rotation), but never more often than ``min_refresh_seconds`` so that tokens
-    with made-up key IDs cannot be used to hammer the identity provider.
+    Keys are refreshed when they expire, at most every ``min_refresh_seconds``. A token with
+    an unknown ``kid`` (key rotation) can force an earlier refresh, but only once per
+    ``forced_refresh_floor_seconds`` across all callers, so that tokens with made-up key IDs
+    cannot be used to hammer the identity provider.
+
+    Callers that need a key wait for a refresh already in flight instead of judging the
+    token against keys that are about to be replaced.
     """
 
     def __init__(
@@ -63,33 +67,55 @@ class JwksCache:
         *,
         ttl_seconds: float = 24 * 60 * 60,
         min_refresh_seconds: float = 5 * 60,
+        forced_refresh_floor_seconds: float = 30,
         clock: Monotonic = monotonic,
     ) -> None:
         self._fetch = fetch
         self._ttl = ttl_seconds
         self._min_refresh = min_refresh_seconds
+        self._forced_floor = forced_refresh_floor_seconds
         self._clock = clock
         self._keys: dict[str, PyJWK] = {}
         self._fetched_at: float | None = None
         self._attempted_at: float | None = None
+        self._forced_at: float | None = None
         self._lock = asyncio.Lock()
 
-    async def get_key(self, kid: str) -> PyJWK | None:
-        if self._needs_refresh(kid):
-            async with self._lock:
-                if self._needs_refresh(kid):
-                    await self._refresh()
-        return self._keys.get(kid)
+    @property
+    def key_ids(self) -> list[str]:
+        return sorted(self._keys)
 
-    def _needs_refresh(self, kid: str) -> bool:
+    async def get_key(self, kid: str) -> PyJWK | None:
+        """The key for ``kid``, or ``None`` when the cached key set does not contain it."""
+        if kid in self._keys and not self._refresh_due():
+            return self._keys[kid]
+        async with self._lock:
+            if self._refresh_due():
+                await self._refresh()
+            if not self._keys:
+                # A fetch failed moments ago: we cannot tell a good token from a bad one.
+                raise JwksUnavailableError("Signing keys could not be loaded")
+            return self._keys.get(kid)
+
+    async def get_key_after_forced_refresh(self, kid: str) -> PyJWK | None:
+        """Second look-up for a ``kid`` that ``get_key`` did not find."""
+        async with self._lock:
+            now = self._clock()
+            floor_passed = self._forced_at is None or now - self._forced_at >= self._forced_floor
+            # The key may have arrived with another caller's refresh while this one waited.
+            if kid not in self._keys and floor_passed:
+                self._forced_at = now
+                await self._refresh()
+            return self._keys.get(kid)
+
+    def _refresh_due(self) -> bool:
         now = self._clock()
         if self._fetched_at is None:
             # Nothing cached: retry, but back off briefly after a failed attempt.
             return self._attempted_at is None or now - self._attempted_at >= 1.0
         expired = now - self._fetched_at >= self._ttl
-        unknown = kid not in self._keys
         recently_tried = self._attempted_at is not None and now - self._attempted_at < self._min_refresh
-        return (expired or unknown) and not recently_tried
+        return expired and not recently_tried
 
     async def _refresh(self) -> None:
         self._attempted_at = self._clock()
@@ -155,6 +181,11 @@ class EntraTokenValidator:
 
         key = await self._jwks.get_key(kid)
         if key is None:
+            key = await self._jwks.get_key_after_forced_refresh(kid)
+        if key is None:
+            # Key IDs are public. The rejected one is caller-supplied: cap it, and let %r
+            # escape control characters so it cannot forge log lines.
+            logger.warning("Unknown signing key: token kid=%r, cached kids=%s", kid[:64], self._jwks.key_ids)
             raise InvalidTokenError("The token was signed with an unknown key.")
 
         try:
