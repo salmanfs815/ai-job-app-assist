@@ -68,6 +68,7 @@ backend/            FastAPI app (Python 3.12)
 frontend/           React 19 + TypeScript + Vite, Tailwind, Radix UI, TanStack Query, MSAL
 infra/azure         Terraform for Azure (imports the existing resources)
 infra/entra         Terraform for the External ID app registrations
+observability/      Grafana dashboard for the local observability profile
 docs/adr            architecture decision records
 docs/setup          setup guides
 ```
@@ -192,7 +193,9 @@ decision: [ADR 0008](docs/adr/0008-terraform-with-imported-resources.md).
   and cached scores; last feed visit; daily service totals that identify no one.
 - **Not stored:** uploaded files, guest results, raw IP addresses (guests are counted by a
   salted hash that expires after two days), passwords (handled by Entra External ID).
-- **Not logged:** resume or job-description text, tokens.
+- **Not logged:** resume or job-description text, tokens. LLM traces and metrics hold counts and
+  timings, never prompts or output, and nothing is exported from production
+  ([docs/setup/observability.md](docs/setup/observability.md)).
 - **Deleting your data:** Settings → Delete account removes resumes, results and usage records.
 - The OpenAI key never reaches the browser. Generated Markdown is rendered without raw HTML.
 - Development sign-in cannot be enabled outside `ENVIRONMENT=local`; the API refuses to start.
@@ -208,7 +211,8 @@ Every variable is documented in [`.env.example`](.env.example). Sign-in setup:
 
 See the [ADR index](docs/adr/README.md): auth provider, guest mode, rate limiting and spend
 protection, Cosmos partitioning, service-to-service auth, deterministic matching, Terraform
-with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tracing.
+with imports, feed scoring cache and unread semantics, OpenTelemetry tracing
+and LLM telemetry.
 
 ### Roadmap
 
@@ -219,5 +223,5 @@ with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tr
   seeded local demo dataset plus integrated two-repo local run docs
   (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
   one-time setup in the watcher repo's `infra/azure/README.md`.
-- **Phase 3 (in progress):** application tracking, personal insights and admin analytics (done),
-  accessibility and UI polish, Playwright end-to-end tests, OpenTelemetry LLM spans.
+- **Phase 3 (in progress):** application tracking, personal insights, admin analytics and LLM
+  telemetry (done), accessibility and UI polish, Playwright end-to-end tests in CI.

@@ -77,6 +77,7 @@ def stream_markdown_response(
     container: AppContainer,
     reservation: Reservation,
     messages: Messages,
+    feature: str,
     mock_text: str,
     status_message: str,
     temperature: float,
@@ -102,7 +103,9 @@ def stream_markdown_response(
         reported: LLMUsage | None = None
         failed_without_output = False
         try:
-            async for event in llm.stream_markdown(messages, temperature=temperature, mock_text=mock_text):
+            async for event in llm.stream_markdown(
+                messages, feature=feature, temperature=temperature, mock_text=mock_text
+            ):
                 if isinstance(event, LLMUsage):
                     reported = event
                     continue

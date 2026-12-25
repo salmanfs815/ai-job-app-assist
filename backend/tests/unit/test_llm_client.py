@@ -63,7 +63,8 @@ def make_client(result: Any, api_key: str = "sk-test") -> tuple[LLMClient, FakeO
 
 
 async def collect(client: LLMClient) -> list[LLMEvent]:
-    return [event async for event in client.stream_markdown(MESSAGES, temperature=0.2, mock_text="mock " * 30)]
+    stream = client.stream_markdown(MESSAGES, feature="score", temperature=0.2, mock_text="mock " * 30)
+    return [event async for event in stream]
 
 
 async def test_mock_mode_replays_the_sample_text_and_estimates_usage() -> None:

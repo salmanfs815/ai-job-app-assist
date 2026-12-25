@@ -225,7 +225,7 @@ class FeedService:
         parts: list[str] = []
         reported: LLMUsage | None = None
         try:
-            async for event in self._llm.stream_markdown(messages, temperature=0.2, mock_text=""):
+            async for event in self._llm.stream_markdown(messages, feature="score", temperature=0.2, mock_text=""):
                 if isinstance(event, LLMUsage):
                     reported = event
                 elif isinstance(event, TextDelta):

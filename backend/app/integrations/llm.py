@@ -5,7 +5,8 @@ can be exercised (and tested) at no cost.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +14,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpe
 
 from app.domain.pricing import estimate_tokens
 from app.domain.usage import LLMUsage
+from app.integrations.llm_telemetry import LLMCall
 
 MOCK_RESUME_SUGGESTIONS = """# Match score: 78/100
 
@@ -133,9 +135,37 @@ class LLMClient:
         self,
         messages: Messages,
         *,
+        feature: str,
         temperature: float,
         mock_text: str,
     ) -> AsyncIterator[LLMEvent]:
+        """``feature`` names the use case in telemetry, for example ``cover_letter``."""
+        call = LLMCall(
+            feature=feature,
+            provider="mock" if self.mock else "openai",
+            model=self.model,
+            temperature=temperature,
+            max_tokens=self._max_output_tokens,
+        )
+        error: BaseException | None = None
+        try:
+            async with aclosing(self._events(call, messages, temperature, mock_text)) as events:
+                async for event in events:
+                    if isinstance(event, LLMUsage):
+                        call.usage_received(event)
+                    else:
+                        call.text_received()
+                    yield event
+        except BaseException as exc:
+            error = exc
+            raise
+        finally:
+            # The caller stops reading, or is cancelled, when the browser goes away.
+            call.end(error, disconnected=isinstance(error, GeneratorExit | asyncio.CancelledError))
+
+    async def _events(
+        self, call: LLMCall, messages: Messages, temperature: float, mock_text: str
+    ) -> AsyncGenerator[LLMEvent]:
         if self.mock:
             async for chunk in _mock_chunks(mock_text):
                 yield TextDelta(chunk)
@@ -143,15 +173,16 @@ class LLMClient:
             return
 
         try:
-            stream = await self._get_client().chat.completions.create(
-                model=self._model,
-                messages=messages,
-                temperature=temperature,
-                max_completion_tokens=self._max_output_tokens,
-                stream=True,
-                # Adds a final chunk (with empty ``choices``) carrying token usage for the request.
-                stream_options={"include_usage": True},
-            )
+            with call.as_parent():
+                stream = await self._get_client().chat.completions.create(
+                    model=self._model,
+                    messages=messages,
+                    temperature=temperature,
+                    max_completion_tokens=self._max_output_tokens,
+                    stream=True,
+                    # Adds a final chunk (with empty ``choices``) carrying token usage for the request.
+                    stream_options={"include_usage": True},
+                )
             async with stream:
                 async for chunk in stream:
                     usage = getattr(chunk, "usage", None)
@@ -163,6 +194,9 @@ class LLMClient:
                         )
                     if not chunk.choices:
                         continue
+                    finish_reason = getattr(chunk.choices[0], "finish_reason", None)
+                    if finish_reason:
+                        call.finish_reason(finish_reason)
                     content = chunk.choices[0].delta.content
                     if content:
                         yield TextDelta(content)

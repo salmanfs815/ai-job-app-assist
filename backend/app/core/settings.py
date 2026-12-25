@@ -93,11 +93,12 @@ class Settings(BaseSettings):
     # stub = canned answers and no network, for end-to-end tests (local only).
     board_resolver: BoardResolverMode = "live"
 
-    # --- Observability (ADR 0009) ---------------------------------------------------------
-    # Export is off by default ($0 constraint). console = local stdout spans;
-    # otlp = send to OTEL_EXPORTER_OTLP_ENDPOINT (local Jaeger/collector).
+    # --- Observability (ADR 0009, ADR 0016) -----------------------------------------------
+    # Export is off by default ($0 constraint). console = print locally;
+    # otlp = send to the collector at OTEL_EXPORTER_OTLP_ENDPOINT, e.g. http://localhost:4318.
     otel_service_name: str = "ai-job-app-assist-api"
     otel_traces_exporter: Literal["none", "console", "otlp"] = "none"
+    otel_metrics_exporter: Literal["none", "console", "otlp"] = "none"
     otel_exporter_otlp_endpoint: str = ""
     otel_traces_sampler_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
 
@@ -127,6 +128,11 @@ class Settings(BaseSettings):
         if self.board_resolver == "stub" and self.environment != "local":
             raise ValueError("BOARD_RESOLVER=stub is only allowed when ENVIRONMENT=local.")
         return self
+
+    def otlp_endpoint(self, signal: Literal["traces", "metrics"]) -> str | None:
+        """The collector URL for one signal. Phase 2 documented the full traces URL, so accept that too."""
+        base = self.otel_exporter_otlp_endpoint.rstrip("/").removesuffix("/v1/traces")
+        return f"{base}/v1/{signal}" if base else None
 
     @property
     def mock_llm(self) -> bool:

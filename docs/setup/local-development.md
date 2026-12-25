@@ -183,14 +183,14 @@ run `.\mvnw.cmd spring-boot:run` (PowerShell) or `./mvnw spring-boot:run`
 `localhost:5432/watcher`.
 
 Tracing is optional and off by default in both services. To see one trace
-across the watcher → assistant hop, start the assistant with its Jaeger
+across the watcher → assistant hop, start the assistant with its Grafana
 profile (`OTEL_TRACES_EXPORTER=otlp docker compose --profile observability up`,
-UI at <http://localhost:16686>) and add
+UI at <http://localhost:3001>) and add
 `OTEL_EXPORTER_OTLP_ENDPOINT=http://host.docker.internal:4318` to the
 watcher's `.env`. Details: [observability.md](observability.md). Do not also
 start the watcher's own `observability` profile at the same time — its Grafana
 (3000) and OTLP collector (4318) collide with the assistant's frontend and
-Jaeger ports.
+collector ports.
 
 ## Checks (what CI runs)
 
