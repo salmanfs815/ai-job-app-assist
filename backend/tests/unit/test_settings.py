@@ -68,3 +68,10 @@ def test_entra_overrides_win() -> None:
     assert settings.resolved_entra_issuer == "https://issuer.example/v2.0"
     assert settings.resolved_entra_jwks_uri == "https://issuer.example/keys"
     assert settings.resolved_entra_audiences == ("api://custom",)
+
+
+def test_stub_board_resolver_is_refused_outside_local() -> None:
+    assert make_settings(environment="production").board_resolver == "live"
+    assert make_settings(environment="local", board_resolver="stub").board_resolver == "stub"
+    with pytest.raises(ValidationError, match="BOARD_RESOLVER=stub is only allowed"):
+        make_settings(environment="production", board_resolver="stub")

@@ -23,6 +23,38 @@ class MatchStatus(StrEnum):
     DISMISSED = "dismissed"
 
 
+# The application pipeline (ADR 0012). Forward steps plus one-step corrections; nothing
+# returns to NEW. Leaving DISMISSED is an undo and depends on history: see
+# ``Match.allowed_statuses``.
+_TRANSITIONS: dict[MatchStatus, frozenset[MatchStatus]] = {
+    MatchStatus.NEW: frozenset({MatchStatus.SAVED, MatchStatus.APPLIED, MatchStatus.DISMISSED}),
+    MatchStatus.SAVED: frozenset({MatchStatus.APPLIED, MatchStatus.DISMISSED}),
+    MatchStatus.APPLIED: frozenset(
+        {
+            MatchStatus.SAVED,
+            MatchStatus.INTERVIEWING,
+            MatchStatus.OFFER,
+            MatchStatus.REJECTED,
+            MatchStatus.DISMISSED,
+        }
+    ),
+    MatchStatus.INTERVIEWING: frozenset(
+        {MatchStatus.APPLIED, MatchStatus.OFFER, MatchStatus.REJECTED, MatchStatus.DISMISSED}
+    ),
+    MatchStatus.OFFER: frozenset({MatchStatus.INTERVIEWING, MatchStatus.REJECTED, MatchStatus.DISMISSED}),
+    MatchStatus.REJECTED: frozenset({MatchStatus.APPLIED, MatchStatus.INTERVIEWING, MatchStatus.DISMISSED}),
+}
+
+
+class InvalidStatusTransitionError(ValueError):
+    """The requested status cannot follow the current one."""
+
+    def __init__(self, current: MatchStatus, target: MatchStatus, allowed: tuple[MatchStatus, ...]) -> None:
+        super().__init__(f"A posting that is {current.value} cannot be changed to {target.value}.")
+        self.current = current
+        self.allowed = allowed
+
+
 @dataclass(frozen=True, slots=True)
 class Compensation:
     min: float | None = None
@@ -148,20 +180,37 @@ class Match:
     def marked_closed(self, now: datetime) -> "Match":
         return replace(self, posting_closed=True, updated_at=now)
 
-    def dismissed(self, now: datetime) -> "Match":
-        """Dismiss from the feed. Idempotent: a second dismiss adds no history.
+    @property
+    def allowed_statuses(self) -> tuple[MatchStatus, ...]:
+        """Statuses the user can move to next, in pipeline order.
 
-        The full application-status pipeline (saved/applied/…) is Phase 3; for now
-        dismiss is the only user-driven transition and is allowed from any status.
+        A dismissed posting can only go back to the status it was dismissed from.
         """
         if self.status is MatchStatus.DISMISSED:
+            earlier = (change.status for change in reversed(self.history))
+            return (next((status for status in earlier if status is not MatchStatus.DISMISSED), MatchStatus.NEW),)
+        allowed = _TRANSITIONS[self.status]
+        return tuple(status for status in MatchStatus if status in allowed)
+
+    def with_status(self, status: MatchStatus, now: datetime) -> "Match":
+        """Move along the pipeline. Setting the current status again adds no history.
+
+        A closed posting moves like any other: the application outlives the listing.
+        """
+        if status is self.status:
             return self
+        if status not in self.allowed_statuses:
+            raise InvalidStatusTransitionError(self.status, status, self.allowed_statuses)
         return replace(
             self,
-            status=MatchStatus.DISMISSED,
-            history=(*self.history, StatusChange(MatchStatus.DISMISSED, now)),
+            status=status,
+            history=(*self.history, StatusChange(status, now)),
             updated_at=now,
         )
+
+    def dismissed(self, now: datetime) -> "Match":
+        """Dismiss from the feed: allowed from any status, and idempotent."""
+        return self.with_status(MatchStatus.DISMISSED, now)
 
     def cached_score(self, *, resume_id: str, resume_version: int, content_hash: str) -> CachedScore | None:
         for cached in self.scores:

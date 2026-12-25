@@ -201,6 +201,25 @@ cd backend && ruff check . && ruff format --check . && mypy && pytest --cov=app
 cd frontend && npm run typecheck && npm run lint && npm run format:check && npm test && npm run build
 ```
 
+### End-to-end tests
+
+Playwright starts its own API (port 8010) and frontend build (port 5183), so nothing needs to be
+running first. It uses mock LLM output, seeded data and a stub board resolver: no real job board,
+OpenAI or Azure call is made, whatever is in your `.env`.
+
+PowerShell, from the repo root, with the backend installed in `backend\.venv`:
+
+```powershell
+cd frontend
+npm ci
+npx playwright install chromium
+$env:E2E_PYTHON = "$PWD\..\backend\.venv\Scripts\python.exe"
+npm run e2e
+```
+
+The browser download is needed once per Playwright version. On macOS or Linux, set
+`E2E_PYTHON=../backend/.venv/bin/python` instead.
+
 `pre-commit install` runs ruff and mypy on every commit.
 
 ## Configuration

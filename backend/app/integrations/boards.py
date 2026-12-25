@@ -113,6 +113,27 @@ class BoardResolver:
         return ResolvedBoard(board=named, company_name=company_name, open_roles=open_roles)
 
 
+STUB_MISSING_TOKEN = "missing"  # noqa: S105  (a board token, not a credential)
+
+
+def stub_board_resolver() -> BoardResolver:
+    """A resolver that never leaves the process, for end-to-end tests.
+
+    The real resolver runs against canned responses, so URL detection, parsing and errors
+    behave as in production. Any token exists except ``missing``.
+    """
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        segments = request.url.path.split("/")
+        if STUB_MISSING_TOKEN in segments:
+            return httpx.Response(404)
+        if "lever" in request.url.host:
+            return httpx.Response(200, json=[{}, {}])
+        return httpx.Response(200, json={"jobs": [{"company_name": "Stub Company"}, {"company_name": "Stub Company"}]})
+
+    return BoardResolver(lambda: httpx.AsyncClient(transport=httpx.MockTransport(respond)))
+
+
 def _summarize(platform: Platform, payload: Any) -> tuple[str | None, int]:
     if platform is Platform.LEVER:
         postings = payload if isinstance(payload, list) else []

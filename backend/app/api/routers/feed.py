@@ -1,4 +1,4 @@
-"""The signed-in user's feed of matched postings: list, detail, score, dismiss."""
+"""The signed-in user's feed of matched postings: list, detail, status, score."""
 
 from datetime import datetime
 from typing import Annotated
@@ -14,10 +14,11 @@ from app.api.schemas.feed import (
     MatchStatusName,
     ScoreRequest,
     ScoreResponse,
+    StatusUpdateRequest,
 )
 from app.api.schemas.problem import problem_responses
 from app.core.errors import ProblemError
-from app.domain.postings import MatchStatus
+from app.domain.postings import InvalidStatusTransitionError, MatchStatus
 from app.domain.usage import user_subject
 from app.services.feed import (
     DEFAULT_PAGE_SIZE,
@@ -84,6 +85,33 @@ async def get_feed_item(match_id: str, user: CurrentUser, container: Container) 
     except MatchNotFoundError as exc:
         raise _not_found() from exc
     return FeedDetailResponse.from_detail(detail)
+
+
+@router.patch(
+    "/{match_id}",
+    response_model=FeedItemResponse,
+    responses=problem_responses(401, 403, 404, 409, 422, 429, 503),
+)
+async def update_feed_item(
+    match_id: str, payload: StatusUpdateRequest, user: CurrentUser, container: Container
+) -> FeedItemResponse:
+    """Move a posting along the application pipeline (ADR 0012).
+
+    ``allowedStatuses`` on every feed item lists what is accepted next; anything else is
+    a 409. Sending the current status again changes nothing.
+    """
+    try:
+        item = await container.feed.set_status(user, match_id, MatchStatus(payload.status))
+    except MatchNotFoundError as exc:
+        raise _not_found() from exc
+    except InvalidStatusTransitionError as exc:
+        raise ProblemError(
+            409,
+            str(exc),
+            code="invalid_status_transition",
+            extensions={"allowedStatuses": [status.value for status in exc.allowed]},
+        ) from exc
+    return FeedItemResponse.from_item(item)
 
 
 @router.post(

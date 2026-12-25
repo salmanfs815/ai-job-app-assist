@@ -87,6 +87,11 @@ export interface FeedItem {
   locations: string[];
   url: string | null;
   status: MatchStatus;
+  /**
+   * Statuses the API accepts next; the transition rules live there. Missing while a new
+   * frontend talks to an API that has not rolled out yet.
+   */
+  allowedStatuses?: MatchStatus[];
   postingClosed: boolean;
   unread: boolean;
   createdAt: string;
@@ -338,6 +343,13 @@ export const api = {
       method: "POST",
       json: resumeId ? { resumeId } : {},
       fallbackError: "The posting could not be scored.",
+    }),
+
+  setFeedItemStatus: (id: string, status: MatchStatus) =>
+    apiJson<FeedItem>(`/feed/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      json: { status },
+      fallbackError: "The status could not be changed.",
     }),
 
   dismissFeedItem: (id: string) =>

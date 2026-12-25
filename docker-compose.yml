@@ -22,6 +22,8 @@ services:
       # Fictional Demo User data at startup (local + dev auth only; see
       # docs/setup/local-development.md). Off unless explicitly enabled.
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # stub = never call real job boards when adding a company (local only).
+      BOARD_RESOLVER: ${BOARD_RESOLVER:-live}
       # Shared secret for the watcher's /internal/* calls in the integrated
       # two-repo local run. Empty fails closed.
       WATCHER_HMAC_SECRET: ${WATCHER_HMAC_SECRET:-}

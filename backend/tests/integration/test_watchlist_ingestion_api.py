@@ -149,10 +149,13 @@ def test_updated_refreshes_snapshot_and_closed_marks_match(make_client: ClientFa
     assert matches[0].title == "Staff Backend Engineer"
     assert matches[0].posting_closed is False
 
+    assert client.patch(f"/feed/{matches[0].id}", json={"status": "applied"}, headers=ALICE).status_code == 200
     assert post_batch(client, [event("posting.closed")]).status_code == 200
     matches = asyncio.run(container.matches.list_for_user("dev-alice"))
-    assert len(matches) == 1  # history kept
+    assert len(matches) == 1
     assert matches[0].posting_closed is True
+    # The application outlives the listing.
+    assert [change.status.value for change in matches[0].history] == ["new", "applied"]
 
 
 def test_one_bad_event_never_fails_the_batch(make_client: ClientFactory) -> None:

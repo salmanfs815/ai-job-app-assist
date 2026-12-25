@@ -6,7 +6,7 @@ from app.auth.tokens import EntraTokenValidator, JwksCache, TokenValidator, http
 from app.core.settings import Settings
 from app.domain.pricing import ModelPrice
 from app.domain.rate_limit import TokenBucketLimiter
-from app.integrations.boards import BoardResolver
+from app.integrations.boards import BoardResolver, stub_board_resolver
 from app.integrations.llm import LLMClient
 from app.repositories.base import (
     MatchRepository,
@@ -175,7 +175,7 @@ def build_container(settings: Settings) -> AppContainer:
             watchlists=watchlist_repository,
             processed_events=processed_event_repository,
         ),
-        board_resolver=BoardResolver(),
+        board_resolver=stub_board_resolver() if settings.board_resolver == "stub" else BoardResolver(),
         matches=match_repository,
         postings=posting_repository,
         resumes=resumes,

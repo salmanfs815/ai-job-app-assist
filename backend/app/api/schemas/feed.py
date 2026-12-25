@@ -27,6 +27,8 @@ class FeedItemResponse(BaseModel):
     locations: list[str]
     url: str | None
     status: MatchStatusName
+    # What PATCH /feed/{matchId} accepts next, so clients never repeat the rules.
+    allowedStatuses: list[MatchStatusName]
     postingClosed: bool
     unread: bool
     createdAt: datetime
@@ -51,6 +53,7 @@ def _item_fields(match: Match) -> dict[str, object]:
         "locations": list(match.locations),
         "url": match.url,
         "status": match.status.value,
+        "allowedStatuses": [status.value for status in match.allowed_statuses],
         "postingClosed": match.posting_closed,
         "createdAt": match.created_at,
         "updatedAt": match.updated_at,
@@ -137,6 +140,10 @@ class FeedDetailResponse(FeedItemResponse):
             history=[StatusChangeResponse(status=change.status.value, at=change.at) for change in detail.match.history],
             scores=[CachedScoreResponse.from_domain(score) for score in detail.match.scores],
         )
+
+
+class StatusUpdateRequest(BaseModel):
+    status: MatchStatusName
 
 
 class ScoreRequest(BaseModel):

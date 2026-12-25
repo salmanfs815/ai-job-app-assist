@@ -38,6 +38,7 @@ themselves while the user is looking at the feed.
 - **Dismiss is the only user transition for now.** `POST /feed/{matchId}/dismiss`
   is idempotent and appends to status history. The saved/applied/…
   pipeline and its transition validation are Phase 3 (§10.1), not built here.
+  (Extended by ADR 0012.)
 
 ## Consequences
 

@@ -2,7 +2,14 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth, useIdentityKey } from "@/features/auth/auth-context";
-import { api, type CompanyBoard, type CreateResumeInput, type FeedFilters, type MatchCriteria } from "@/lib/api";
+import {
+  api,
+  type CompanyBoard,
+  type CreateResumeInput,
+  type FeedFilters,
+  type MatchCriteria,
+  type MatchStatus,
+} from "@/lib/api";
 
 export const queryKeys = {
   quota: (identity: string) => ["quota", identity] as const,
@@ -118,6 +125,18 @@ export function useDismissFeedItem() {
   return useMutation({
     mutationFn: (id: string) => api.dismissFeedItem(id),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["feed", identity] });
+    },
+  });
+}
+
+export function useSetFeedItemStatus() {
+  const identity = useIdentityKey();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: MatchStatus }) => api.setFeedItemStatus(id, status),
+    // Also after a failure: a refused change usually means another tab moved it first.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["feed", identity] });
     },
   });

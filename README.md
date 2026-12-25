@@ -21,6 +21,8 @@ get a larger daily allowance.
 - **Watch companies** (signed in): add Greenhouse, Lever or Ashby boards by careers URL,
   set match criteria (keywords, locations, workplace), and get a **feed** of new matching
   postings with an unread indicator.
+- **Track applications**: move a posting from saved to applied, interviewing, offer or rejected,
+  with a dated history that stays after the posting is taken down.
 - **Score a posting** against a saved resume from the feed (cached, so repeats are free),
   then jump into tailoring or a cover letter with the job description already filled in.
 - **Stay in control**: see today's remaining generations; delete your account and everything
@@ -126,6 +128,7 @@ sequenceDiagram
 | `POST /watchlist/companies:resolve` | user | validate a careers URL against the board's public API |
 | `GET /feed`, `GET /feed/{matchId}` | user | matched postings; filters, cursor pagination, unread count |
 | `POST /feed/{matchId}/score` | user | alignment score vs a saved resume; one generation, cached per posting/resume version |
+| `PATCH /feed/{matchId}` | user | change the application status; `allowedStatuses` on each item lists the valid next steps |
 | `POST /feed/{matchId}/dismiss` | user | dismiss a posting (kept in history, hidden by default) |
 | `GET /internal/watch-targets`, `POST /internal/postings:batch` | watcher (HMAC) | shared contract: `contracts/watcher-assistant.openapi.yaml` |
 
@@ -164,6 +167,9 @@ Why these keys, and why the account is serverless today: [ADR 0004](docs/adr/000
   85% on `domain`, `services` and `auth` (currently 99%). Auth tests sign JWTs locally and
   serve them from a fake JWKS.
 - Frontend: TypeScript strict, ESLint (with jsx-a11y), Prettier, Vitest + Testing Library.
+- End to end: Playwright runs the built frontend against the real API in mock mode, with axe
+  WCAG 2.1 A/AA checks on the main pages (`npm run e2e`; not in CI yet). No real job board is ever
+  called.
 - Workflows: backend tests gate the image build and Container Apps rollout; frontend checks gate
   the Static Web Apps deploy; Terraform is planned on PRs (plan posted as a comment) and applied
   from `master` after approval on the `production` environment.
@@ -209,5 +215,5 @@ with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tr
   seeded local demo dataset plus integrated two-repo local run docs
   (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
   one-time setup in the watcher repo's `infra/azure/README.md`.
-- **Phase 3:** application tracking, personal insights, admin analytics, accessibility and UI
+- **Phase 3 (in progress):** application tracking (done), personal insights, admin analytics, accessibility and UI
   polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

@@ -11,6 +11,7 @@ const ITEM = {
   locations: ["Vancouver, BC"],
   url: "https://boards.greenhouse.io/acme/jobs/1",
   status: "new",
+  allowedStatuses: ["saved", "applied", "dismissed"],
   postingClosed: false,
   unread: true,
   createdAt: "2026-12-20T12:00:00Z",
@@ -101,6 +102,70 @@ describe("feed page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Dismiss Senior Backend Engineer" }));
     expect(await screen.findByText(/Dismissed\. Find it again/)).toBeInTheDocument();
     expect(mock.calls).toContain("POST /feed/greenhouse%3Aacme%3A1/dismiss");
+  });
+});
+
+describe("application status", () => {
+  it("offers only the statuses the API allows and sends the choice", async () => {
+    signInAsDevUser();
+    let item = ITEM;
+    let sent: unknown = null;
+    mockApi({
+      "GET /feed": () => jsonResponse({ items: [item], nextCursor: null, unreadCount: 0, lastVisitAt: null }),
+      "GET /watchlist": WATCHLIST,
+      "PATCH /feed/greenhouse%3Aacme%3A1": ({ body }: { body: unknown }) => {
+        sent = body;
+        item = { ...ITEM, status: "applied", allowedStatuses: ["saved", "interviewing", "dismissed"] };
+        return jsonResponse(item);
+      },
+    });
+    renderApp("/feed");
+
+    await userEvent.click(await screen.findByRole("button", { name: /^Status: New\. Change status/ }));
+    expect(screen.getAllByRole("menuitem").map((option) => option.textContent)).toEqual(["Saved", "Applied"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Applied" }));
+
+    expect(await screen.findByRole("button", { name: /^Status: Applied\./ })).toBeInTheDocument();
+    expect(sent).toEqual({ status: "applied" });
+  });
+
+  it("still lists postings when the API does not send allowed statuses yet", async () => {
+    signInAsDevUser();
+    mockApi({
+      "GET /feed": {
+        items: [{ ...ITEM, allowedStatuses: undefined }],
+        nextCursor: null,
+        unreadCount: 0,
+        lastVisitAt: null,
+      },
+      "GET /watchlist": WATCHLIST,
+    });
+    renderApp("/feed");
+
+    expect(await screen.findByRole("button", { name: /^Status: New\./ })).toBeDisabled();
+  });
+
+  it("restores a dismissed posting to its earlier status and explains a refusal", async () => {
+    signInAsDevUser();
+    let sent: unknown = null;
+    mockApi({
+      "GET /feed": {
+        items: [{ ...ITEM, status: "dismissed", allowedStatuses: ["applied"] }],
+        nextCursor: null,
+        unreadCount: 0,
+        lastVisitAt: null,
+      },
+      "GET /watchlist": WATCHLIST,
+      "PATCH /feed/greenhouse%3Aacme%3A1": ({ body }: { body: unknown }) => {
+        sent = body;
+        return jsonResponse({ code: "invalid_status_transition", detail: "That change is not possible." }, 409);
+      },
+    });
+    renderApp("/feed");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Restore Senior Backend Engineer" }));
+    expect(await screen.findByText("That change is not possible.")).toBeInTheDocument();
+    expect(sent).toEqual({ status: "applied" });
   });
 });
 

@@ -1,6 +1,9 @@
 # Dependencies are installed inside the image; never copy host binaries.
 node_modules/
 dist/
+dist-e2e/
+test-results/
+playwright-report/
 coverage/
 .env
 .env.*
