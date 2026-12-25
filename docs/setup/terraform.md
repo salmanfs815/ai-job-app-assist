@@ -37,13 +37,13 @@ Secrets (Settings → Secrets and variables → Actions → Secrets):
 Variables (same page, **Variables** tab): `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE`.
 
 Environment: create a `production` environment with **Required reviewers** (you). Every
-`terraform apply` waits for that approval.
+`terraform apply` waits for that approval (see [After a merge](#after-a-merge)).
 
 ### 3. Let the CI identity plan pull requests and apply from the environment
 
-The existing managed identity `cae-ai-job-assistrg-job-assistOidc` trusts only pushes to
-`master`. Terraform also runs on pull requests and inside the `production` environment, and
-each is a different OIDC subject. Add two federated credentials (one-off, outside Terraform so
+The existing managed identity `cae-ai-job-assistrg-job-assistOidc` trusts only runs on
+`master`, which covers the backend deploy and the plan after a merge. Terraform also runs on
+pull requests and inside the `production` environment, and each is a different OIDC subject. Add two federated credentials (one-off, outside Terraform so
 Terraform never manages the identity it signs in with):
 
 ```bash
@@ -86,10 +86,28 @@ and Container Apps secrets during plan. It needs nothing at subscription scope.
      `WATCHER_HMAC_SECRET`; the same value must be configured on the watcher job;
    - Container App: the Phase 2 container-name settings and the secret reference.
 
+## After a merge
+
+A merge that touches `infra/azure` or the workflow starts a run on `master`. You can also start one
+by hand (Actions → Terraform (Azure) → Run workflow), for example after changing a repository variable.
+
+1. The plan runs first and appears on the run's summary page.
+2. With no changes, the run ends there.
+3. With changes, GitHub asks for your approval. Read the plan on the summary page, then approve or
+   reject it. Until you do, later Terraform runs wait.
+4. After approval the workflow plans again. If the result differs from the plan you read, nothing
+   is applied and the run fails; run the workflow again to review the new plan.
+
+A secret shows only as `(sensitive value)`. If you change a secret's value between the plan and the
+approval, the newer value is applied without a warning.
+
 ## Guard rails
 
 - `prevent_destroy` on every stateful resource.
-- The workflow fails a plan that would destroy or replace anything, before it is applied.
+- The workflow fails a plan that would destroy or replace anything before asking for approval,
+  and checks again when applying.
+- The plan file is never uploaded, because it contains secrets and this repository is public.
+  Azure IDs and budget alert addresses are hidden in the plan summary and comment.
 - Terraform ignores the running image (the backend workflow owns it), the Static Web App's
   GitHub link, and the Cosmos IP firewall (managed in the portal; it contains personal IPs).
 
