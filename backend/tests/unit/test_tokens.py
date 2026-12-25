@@ -1,6 +1,9 @@
+import asyncio
 import base64
 import json
 import time
+from collections.abc import Mapping
+from typing import Any
 
 import jwt
 import pytest
@@ -11,6 +14,7 @@ from app.auth.tokens import (
     InsufficientScopeError,
     InvalidTokenError,
     JwksCache,
+    JwksFetcher,
     JwksUnavailableError,
 )
 from tests.support import API_CLIENT_ID, ISSUER, USER_OID, FakeJwks, SigningKey, make_token
@@ -34,7 +38,7 @@ class ManualTime:
         return self.value
 
 
-def make_validator(jwks: FakeJwks, clock: ManualTime | None = None) -> EntraTokenValidator:
+def make_validator(jwks: JwksFetcher, clock: ManualTime | None = None) -> EntraTokenValidator:
     cache = JwksCache(jwks, clock=clock) if clock else JwksCache(jwks)
     return EntraTokenValidator(
         issuer=ISSUER,
@@ -203,21 +207,77 @@ async def test_signing_keys_are_fetched_once_and_cached(key: SigningKey) -> None
     assert jwks.fetches == 1
 
 
-async def test_key_rotation_is_picked_up_but_refreshes_are_throttled(key: SigningKey, other_key: SigningKey) -> None:
+async def test_a_rotated_key_is_accepted_right_after_a_fetch(key: SigningKey, other_key: SigningKey) -> None:
     jwks, clock = FakeJwks(key), ManualTime()
     validator = make_validator(jwks, clock)
     await validator.validate(make_token(key))
 
-    # A token with an unknown kid right after a fetch does not trigger another fetch.
-    with pytest.raises(InvalidTokenError):
-        await validator.validate(make_token(other_key))
-    assert jwks.fetches == 1
-
-    # After the throttle window the rotated key is loaded.
     jwks.keys.append(other_key)
-    clock.value += 301
+
     assert (await validator.validate(make_token(other_key))).is_user
     assert jwks.fetches == 2
+
+
+async def test_forced_refreshes_share_one_floor_across_unknown_kids(key: SigningKey, other_key: SigningKey) -> None:
+    jwks, clock = FakeJwks(key), ManualTime()
+    validator = make_validator(jwks, clock)
+    await validator.validate(make_token(key))
+
+    # Made-up key IDs cause one forced fetch between them, not one each.
+    for kid in ("made-up-1", "made-up-2", "made-up-3"):
+        with pytest.raises(InvalidTokenError, match="unknown key"):
+            await validator.validate(make_token(other_key, headers={"kid": kid}))
+    assert jwks.fetches == 2
+
+    jwks.keys.append(other_key)
+    clock.value += 29
+    with pytest.raises(InvalidTokenError, match="unknown key"):
+        await validator.validate(make_token(other_key))
+    assert jwks.fetches == 2
+
+    clock.value += 1
+    assert (await validator.validate(make_token(other_key))).is_user
+    assert jwks.fetches == 3
+
+
+@pytest.mark.parametrize("warm", [False, True], ids=["cold start", "rotation"])
+async def test_concurrent_requests_wait_for_the_refresh_in_flight(
+    key: SigningKey, other_key: SigningKey, warm: bool
+) -> None:
+    # Likely cause of the first sign-in 401s (#10): the app sends several requests at once, and those that
+    # arrived while the first one was still fetching keys were rejected.
+    jwks = FakeJwks(key)
+
+    async def slow_fetch() -> Mapping[str, Any]:
+        await asyncio.sleep(0.01)
+        return await jwks()
+
+    validator = make_validator(slow_fetch)
+    if warm:
+        await validator.validate(make_token(key))
+        jwks.keys.append(other_key)
+    token = make_token(other_key if warm else key)
+
+    principals = await asyncio.gather(*(validator.validate(token) for _ in range(3)))
+
+    assert all(principal.is_user for principal in principals)
+    assert jwks.fetches == (2 if warm else 1)
+
+
+async def test_an_unknown_kid_is_logged_safely_and_without_the_token(
+    key: SigningKey, other_key: SigningKey, caplog: pytest.LogCaptureFixture
+) -> None:
+    token = make_token(other_key, headers={"kid": "bad\nforged line" + "x" * 200})
+
+    with pytest.raises(InvalidTokenError, match="unknown key"):
+        await make_validator(FakeJwks(key)).validate(token)
+
+    message = next(r.getMessage() for r in caplog.records if "Unknown signing key" in r.getMessage())
+    assert "bad\\nforged line" in message
+    assert "key-1" in message
+    assert "\n" not in message
+    assert "x" * 65 not in message
+    assert token not in caplog.text
 
 
 async def test_keys_are_refreshed_after_the_ttl(key: SigningKey) -> None:
@@ -249,6 +309,11 @@ async def test_outage_with_no_cached_keys_is_reported_as_unavailable(key: Signin
 
     with pytest.raises(JwksUnavailableError):
         await validator.validate(make_token(key))
+
+    # A request inside the back-off is not blamed on the token either.
+    with pytest.raises(JwksUnavailableError):
+        await validator.validate(make_token(key))
+    assert jwks.fetches == 1
 
     # Recovers on a later request once the provider is back.
     jwks.fail = False

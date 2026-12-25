@@ -37,7 +37,8 @@ Option 1. Verified on 2026-11-09 against Microsoft Learn:
   `access_as_user` scope. MSAL Browser v5 returns sign-in responses to a dedicated redirect
   bridge page (`/redirect.html`), which is the registered redirect URI.
 - **API** validates v2.0 access tokens: RS256 only, signing key from a cached JWKS (refreshed
-  daily or on an unknown `kid`, at most every five minutes), issuer, audience (client ID or
+  daily; an unknown `kid` forces one earlier refresh and one retry, at most every 30 seconds
+  across all callers; updated 2026-12-25), issuer, audience (client ID or
   `api://<client-id>`), expiry and not-before (60 s leeway), and the `access_as_user` scope.
   Application tokens (no `scp`) must carry an app role. The `Admin` app role is read from the
   `roles` claim.
