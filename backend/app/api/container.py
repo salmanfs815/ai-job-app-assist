@@ -60,6 +60,9 @@ class AppContainer:
     board_resolver: BoardResolver
     matches: MatchRepository
     postings: PostingRepository
+    accounts: UserRepository
+    rollups: RollupRepository
+    usage_records: UsageRepository
     # None when Entra is not configured: sign-in is unavailable, guests still work.
     token_validator: TokenValidator | None
 
@@ -201,6 +204,9 @@ def build_container(settings: Settings) -> AppContainer:
         board_resolver=stub_board_resolver() if settings.board_resolver == "stub" else BoardResolver(),
         matches=match_repository,
         postings=posting_repository,
+        accounts=user_repository,
+        rollups=rollup_repository,
+        usage_records=usage_repository,
         resumes=resumes,
         token_validator=_token_validator(settings),
     )

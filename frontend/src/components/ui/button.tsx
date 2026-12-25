@@ -43,4 +43,4 @@ function Button({ className, variant, size, asChild = false, type, ...props }: B
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export { Button, buttonVariants };
+export { Button, buttonVariants, type ButtonProps };

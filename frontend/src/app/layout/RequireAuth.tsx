@@ -24,6 +24,7 @@ export function RequireAuth({ children, feature }: { children: ReactNode; featur
   if (!canSignIn) {
     return (
       <EmptyState
+        page
         title="Accounts are not enabled here"
         action={
           <Button asChild variant="outline">
@@ -38,6 +39,7 @@ export function RequireAuth({ children, feature }: { children: ReactNode; featur
 
   return (
     <EmptyState
+      page
       icon={<LogIn aria-hidden="true" />}
       title={sessionExpired ? "Your session has expired" : `Sign in to use ${feature}`}
       action={

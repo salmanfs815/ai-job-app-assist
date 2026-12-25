@@ -28,6 +28,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-6">
         <EmptyState
+          page
           title="Something went wrong loading the app"
           action={<Button onClick={() => window.location.reload()}>Reload the page</Button>}
         >

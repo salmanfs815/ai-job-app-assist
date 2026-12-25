@@ -35,6 +35,7 @@ function page(element: ReactNode): ReactNode {
 function NotFoundPage() {
   return (
     <EmptyState
+      page
       title="Page not found"
       action={
         <Button asChild>
@@ -52,36 +53,43 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <LandingPage /> },
-      { path: "analyze", element: page(<AnalyzePage />) },
+      { path: "analyze", handle: { title: "Analyze a resume" }, element: page(<AnalyzePage />) },
       {
         path: "resumes",
+        handle: { title: "Saved resumes" },
         element: <RequireAuth feature="saved resumes">{page(<ResumesPage />)}</RequireAuth>,
       },
       {
         path: "feed",
+        handle: { title: "Your feed" },
         element: <RequireAuth feature="your job feed">{page(<FeedPage />)}</RequireAuth>,
       },
       {
         path: "feed/:matchId",
+        handle: { title: "Posting" },
         element: <RequireAuth feature="your job feed">{page(<FeedDetailPage />)}</RequireAuth>,
       },
       {
         path: "watchlist",
+        handle: { title: "Watchlist" },
         element: <RequireAuth feature="your watchlist">{page(<WatchlistPage />)}</RequireAuth>,
       },
       {
         path: "insights",
+        handle: { title: "Insights" },
         element: <RequireAuth feature="your insights">{page(<InsightsPage />)}</RequireAuth>,
       },
       {
         path: "admin",
+        handle: { title: "Admin" },
         element: <RequireAuth feature="the admin page">{page(<AdminPage />)}</RequireAuth>,
       },
       {
         path: "settings",
+        handle: { title: "Settings" },
         element: <RequireAuth feature="account settings">{page(<SettingsPage />)}</RequireAuth>,
       },
-      { path: "*", element: <NotFoundPage /> },
+      { path: "*", handle: { title: "Page not found" }, element: <NotFoundPage /> },
     ],
   },
 ];

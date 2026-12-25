@@ -36,7 +36,7 @@ DEMO_USER_ID = "dev-demo"
 DEMO_RESUME_NAME = "Demo resume (fictional)"
 
 # Board tokens are public board identifiers from careers URLs, not secrets.
-_BOARDS = (
+DEMO_BOARDS = (
     CompanyBoard(
         platform=Platform.GREENHOUSE,
         token="demo-northwind",  # noqa: S106
@@ -114,7 +114,7 @@ class _DemoPosting:
         }
 
 
-_GREENHOUSE, _ASHBY = _BOARDS
+_GREENHOUSE, _ASHBY = DEMO_BOARDS
 
 # Ingested before the demo user's seeded feed visit, so these arrive "read".
 _READ_POSTINGS = (
@@ -235,7 +235,7 @@ async def seed_demo_data(
         await resumes.create(DEMO_USER_ID, name=DEMO_RESUME_NAME, text=_RESUME_TEXT, make_default=True)
     if not (await watchlist.get(DEMO_USER_ID)).companies:
         await watchlist.set_criteria(DEMO_USER_ID, _CRITERIA)
-        for board in _BOARDS:
+        for board in DEMO_BOARDS:
             await watchlist.add_company(DEMO_USER_ID, board)
 
     now = clock()

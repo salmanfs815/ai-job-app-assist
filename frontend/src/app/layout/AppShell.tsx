@@ -1,7 +1,8 @@
 import { Briefcase, ChartNoAxesColumn, LogIn, LogOut, Menu, Monitor, Moon, Settings, Sun, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, NavLink, Outlet, ScrollRestoration, useNavigate } from "react-router";
 
+import { usePageChange } from "@/app/layout/usePageChange";
 import { useTheme, type Theme } from "@/app/theme";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,11 +43,9 @@ function NavLabel({ item }: { item: NavItem }) {
     <span className="inline-flex items-center gap-1.5">
       {item.label}
       {count > 0 ? (
-        <span
-          aria-label={`${count} unread`}
-          className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground"
-        >
-          {count}
+        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
+          <span aria-hidden="true">{count}</span>
+          <span className="sr-only">, {count} unread</span>
         </span>
       ) : null}
     </span>
@@ -92,6 +91,13 @@ function UserMenu() {
   const { status, user, canSignIn, signIn, signOut } = useAuth();
   const navigate = useNavigate();
   const me = useMe();
+  // The menu gives focus back to its button when it closes, unless a page took over.
+  const leaving = useRef(false);
+
+  function open(path: string) {
+    leaving.current = true;
+    void navigate(path);
+  }
 
   if (!canSignIn) return null;
   if (status === "loading") return <Skeleton className="size-10 rounded-full" />;
@@ -119,7 +125,14 @@ function UserMenu() {
           </span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent
+        align="end"
+        className="w-60"
+        onCloseAutoFocus={(event) => {
+          if (leaving.current) event.preventDefault();
+          leaving.current = false;
+        }}
+      >
         <DropdownMenuLabel className="flex flex-col gap-0.5">
           <span className="truncate">{label}</span>
           {user.email && user.email !== label ? (
@@ -129,11 +142,11 @@ function UserMenu() {
         <DropdownMenuSeparator />
         {/* Only a shortcut: the API checks the role on every admin request. */}
         {me.data?.roles.includes("Admin") ? (
-          <DropdownMenuItem onSelect={() => void navigate("/admin")}>
+          <DropdownMenuItem onSelect={() => open("/admin")}>
             <ChartNoAxesColumn aria-hidden="true" /> Admin
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem onSelect={() => void navigate("/settings")}>
+        <DropdownMenuItem onSelect={() => open("/settings")}>
           <Settings aria-hidden="true" /> Settings
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void signOut()}>
@@ -147,6 +160,8 @@ function UserMenu() {
 export function AppShell() {
   const { status, canSignIn } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const pageTitle = usePageChange(main);
   const items = NAV_ITEMS.filter((item) => !item.requiresAuth || (canSignIn && status === "signedIn"));
 
   return (
@@ -203,7 +218,13 @@ export function AppShell() {
         ) : null}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 outline-none sm:py-10">
+      <main
+        ref={main}
+        id="main"
+        tabIndex={-1}
+        aria-label={pageTitle || undefined}
+        className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 outline-none sm:py-10"
+      >
         <Outlet />
       </main>
 

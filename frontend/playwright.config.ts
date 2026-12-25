@@ -19,7 +19,11 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: WEB_URL, trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", testIgnore: "**/screenshots.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    // Not a test: `npm run screenshots` redraws the images in the README.
+    { name: "screenshots", testMatch: "**/screenshots.spec.ts" },
+  ],
   webServer: [
     {
       // E2E_PYTHON: path to the backend virtual environment's python, when it is not active.

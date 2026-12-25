@@ -6,10 +6,16 @@ cover letter draft, streamed as they are written. Sign in to keep several resume
 get a larger daily allowance.
 
 **Live demo:** <https://agreeable-field-0639e271e.7.azurestaticapps.net> (no account needed)
-· **Companion service:** `job-posting-watcher` (ingests postings from public job boards; Phase 2)
+· **Companion service:** [`job-posting-watcher`](https://github.com/salmanfs815/job-posting-watcher)
+(collects postings from public job boards)
 
-> Status: Phase 2 of 3 (watchlist, watcher ingestion, feed with on-demand scoring).
-> Screenshots and a short demo GIF arrive with the Phase 3 UI pass.
+![The job feed: matched postings with their application status](docs/images/feed.png)
+
+| A posting, scored against a resume | Insights | Admin |
+| --- | --- | --- |
+| ![A posting with its score, status history and next steps](docs/images/posting.png) | ![Charts of matches, applications and skill gaps](docs/images/insights.png) | ![Charts of daily users, generations and cost](docs/images/admin.png) |
+
+Screenshots show the seeded demo; every company and number in them is fictional.
 
 ## What you can do
 
@@ -173,8 +179,9 @@ Why these keys, and why the account is serverless today: [ADR 0004](docs/adr/000
   serve them from a fake JWKS.
 - Frontend: TypeScript strict, ESLint (with jsx-a11y), Prettier, Vitest + Testing Library.
 - End to end: Playwright runs the built frontend against the real API in mock mode, with axe
-  WCAG 2.1 A/AA checks on the main pages (`npm run e2e`; not in CI yet). No real job board is ever
-  called.
+  WCAG 2.1 A/AA checks in light and dark themes, keyboard focus and 320-pixel layout checks, and
+  Lighthouse (at least 90 for accessibility and best practices). It runs on every pull request
+  that changes the app. No real job board is ever called.
 - Workflows: backend tests gate the image build and Container Apps rollout; frontend checks gate
   the Static Web Apps deploy; Terraform is planned on PRs (plan posted as a comment) and applied
   from `master` after approval on the `production` environment.
@@ -223,5 +230,5 @@ and LLM telemetry.
   seeded local demo dataset plus integrated two-repo local run docs
   (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
   one-time setup in the watcher repo's `infra/azure/README.md`.
-- **Phase 3 (in progress):** application tracking, personal insights, admin analytics and LLM
-  telemetry (done), accessibility and UI polish, Playwright end-to-end tests in CI.
+- **Phase 3 (implemented):** application tracking, personal insights, admin analytics, LLM
+  telemetry, accessibility and UI polish, and end-to-end tests in CI.

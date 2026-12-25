@@ -3,6 +3,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { FileButton } from "@/components/ui/file-button";
 import {
   Dialog,
   DialogContent,
@@ -143,7 +144,7 @@ function ResumeCard({
     <li className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:p-5">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="truncate font-semibold">{resume.name}</h2>
+          <h2 className="font-semibold wrap-anywhere">{resume.name}</h2>
           {resume.isDefault ? (
             <Badge variant="success">
               <Star aria-hidden="true" className="size-3" /> Default
@@ -219,12 +220,16 @@ export default function ResumesPage() {
 
   const items = resumes.data?.items ?? [];
   const uploadButton = (
-    <Button asChild aria-disabled={extracting}>
-      <label htmlFor="new-resume-file">
-        {extracting ? <Spinner /> : <FileUp aria-hidden="true" />}
-        {extracting ? "Reading resume…" : "Upload a resume (PDF/DOCX)"}
-      </label>
-    </Button>
+    <FileButton
+      id="new-resume-file"
+      inputRef={fileInputRef}
+      disabled={extracting}
+      className="min-h-10"
+      onFile={(file) => void handleFile(file)}
+    >
+      {extracting ? <Spinner /> : <FileUp aria-hidden="true" />}
+      {extracting ? "Reading resume…" : "Upload a resume (PDF/DOCX)"}
+    </FileButton>
   );
 
   return (
@@ -238,16 +243,6 @@ export default function ResumesPage() {
         </div>
         {items.length > 0 ? uploadButton : null}
       </header>
-
-      <input
-        ref={fileInputRef}
-        id="new-resume-file"
-        type="file"
-        accept=".pdf,.docx"
-        className="sr-only"
-        disabled={extracting}
-        onChange={(event) => void handleFile(event.target.files?.[0] ?? null)}
-      />
 
       {uploadError ? (
         <Alert variant="error" title="Upload failed">

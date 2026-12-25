@@ -18,6 +18,7 @@ test("track an application from new to interviewing, then dismiss and restore it
     await expect(page.getByRole("menu")).toHaveCount(0);
   }
 
+  await page.getByLabel("Search title, company or location").fill(TITLE);
   await page.getByLabel("Status", { exact: true }).selectOption("interviewing");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("list", { name: "Matched postings" }).getByRole("listitem")).toHaveCount(1);

@@ -1,8 +1,9 @@
 import { ArrowLeft, ExternalLink, FileText, Gauge, Mail, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
+import { APP_NAME } from "@/app/layout/usePageChange";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, EmptyState, Skeleton, Spinner } from "@/components/ui/feedback";
@@ -46,6 +47,11 @@ export default function FeedDetailPage() {
   const defaultResumeId = savedResumes.find((resume) => resume.isDefault)?.id ?? savedResumes[0]?.id ?? "";
   const resumeId = chosenResumeId || defaultResumeId;
 
+  const postingTitle = detail.data?.title;
+  useEffect(() => {
+    if (postingTitle) document.title = `${postingTitle} · ${APP_NAME}`;
+  }, [postingTitle]);
+
   if (detail.isPending) {
     return (
       <div className="space-y-4" role="status" aria-label="Loading posting">
@@ -60,6 +66,7 @@ export default function FeedDetailPage() {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <EmptyState
+        page
         title={notFound ? "That posting is not in your feed" : "This posting could not be loaded"}
         action={
           <Button asChild variant="outline">
