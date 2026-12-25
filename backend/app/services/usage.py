@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
+from app.core import metrics
 from app.core.clock import Clock, utc_now
 from app.domain.pricing import ModelPrice, estimate_cost_usd, price_for_model
 from app.domain.rollups import Metric
@@ -108,6 +109,7 @@ class UsageService:
         try:
             updated = await self._mutate(subject.owner_id, subject.kind, day, reserve)
         except QuotaExceededError:
+            metrics.instruments.quota_refusals.add(1, {"jobassist.scope": subject.kind.value})
             is_user = subject.kind is UsageKind.USER
             await self._count(Metric.USER_QUOTA_REFUSALS if is_user else Metric.GUEST_QUOTA_REFUSALS, day)
             raise
@@ -143,7 +145,10 @@ class UsageService:
 
     async def ensure_budget_available(self) -> BudgetStatus:
         status = await self.budget_status()
+        metrics.instruments.budget_limit.set(status.limit_usd)
+        metrics.instruments.budget_spent.set(status.spent_usd)
         if status.exhausted:
+            metrics.instruments.budget_refusals.add(1)
             await self._count(Metric.BUDGET_REFUSALS)
             raise BudgetExceededError(status)
         return status
@@ -163,12 +168,15 @@ class UsageService:
         await self._mutate(
             subject.owner_id, subject.kind, reservation.day, lambda record: record.with_llm_usage(usage, cost)
         )
-        await self._mutate(
+        total = await self._mutate(
             GLOBAL_OWNER_ID,
             UsageKind.GLOBAL,
             reservation.day,
             lambda record: record.with_llm_usage(usage, cost).with_generations(1),
         )
+        metrics.instruments.llm_cost.add(cost)
+        if reservation.day == utc_day(self._clock()):
+            metrics.instruments.budget_spent.set(total.estimated_cost_usd)
         is_user = subject.kind is UsageKind.USER
         await self._count(Metric.USER_GENERATIONS if is_user else Metric.GUEST_GENERATIONS, reservation.day)
         return cost

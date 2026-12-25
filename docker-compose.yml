@@ -28,7 +28,10 @@ services:
       # two-repo local run. Empty fails closed.
       WATCHER_HMAC_SECRET: ${WATCHER_HMAC_SECRET:-}
       OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-none}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+      # Follows the traces setting, so one variable switches both on.
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-${OTEL_TRACES_EXPORTER:-none}}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-lgtm:4318}
+      OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-10000}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
 
@@ -44,14 +47,16 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
 
-  # Local trace viewer (ADR 0009). Start with:
+  # Local Grafana with Tempo (traces) and Prometheus (metrics), ADR 0016. Start with:
   #   OTEL_TRACES_EXPORTER=otlp docker compose --profile observability up
-  # UI at http://localhost:16686
-  jaeger:
-    image: jaegertracing/all-in-one:latest
+  # UI at http://localhost:3001. Data is lost when the container is removed.
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.44.0
     profiles: ["observability"]
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686"
-      - "4318:4318"
+      # This machine only: the bundled Grafana signs everyone in as an admin.
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./observability/grafana/provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/jobassist.yaml:ro
+      - ./observability/grafana/dashboards:/otel-lgtm/jobassist-dashboards:ro

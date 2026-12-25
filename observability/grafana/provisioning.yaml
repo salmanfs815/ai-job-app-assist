@@ -1,0 +1,8 @@
+# Loads the dashboards in this folder into the local Grafana (see docker-compose.yml).
+apiVersion: 1
+
+providers:
+  - name: Job Application Assistant
+    type: file
+    options:
+      path: /otel-lgtm/jobassist-dashboards
