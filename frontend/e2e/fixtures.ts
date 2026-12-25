@@ -19,8 +19,8 @@ export const test = base.extend({
   },
 });
 
-export async function signIn(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem("jobassist.dev-user", "demo"));
+export async function signIn(page: Page, user = "demo"): Promise<void> {
+  await page.addInitScript((name) => localStorage.setItem("jobassist.dev-user", name), user);
 }
 
 export async function expectNoAxeViolations(page: Page): Promise<void> {

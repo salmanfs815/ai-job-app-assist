@@ -59,6 +59,30 @@ async def run_blocking[T](operation: Callable[[], T]) -> T:
         raise RepositoryUnavailableError("Cosmos DB is unreachable") from exc
 
 
+async def query_days(
+    container: ContainerProxy, name: str, owner_id: str, first: date, last: date
+) -> list[dict[str, Any]]:
+    """One owner's daily documents in the usage container, ``first`` to ``last`` inclusive."""
+
+    def _query() -> list[dict[str, Any]]:
+        return list(
+            container.query_items(
+                query="SELECT * FROM c WHERE c.userId = @owner AND c.id >= @first AND c.id <= @last",
+                parameters=[
+                    {"name": "@owner", "value": owner_id},
+                    {"name": "@first", "value": first.isoformat()},
+                    {"name": "@last", "value": last.isoformat()},
+                ],
+                partition_key=owner_id,
+            )
+        )
+
+    try:
+        return await run_blocking(_query)
+    except CosmosResourceNotFoundError as exc:
+        raise RepositoryUnavailableError(f"Cosmos container '{name}' does not exist") from exc
+
+
 class CosmosUsageRepository:
     """``usage`` container, partition key ``/userId``, document id = UTC date."""
 
@@ -129,6 +153,10 @@ class CosmosUsageRepository:
         except (CosmosAccessConditionFailedError, CosmosResourceNotFoundError) as exc:
             raise ConcurrencyError("usage record was modified concurrently") from exc
         return self._from_document(document)
+
+    async def list_days(self, owner_id: str, first: date, last: date) -> list[UsageRecord]:
+        documents = await query_days(self._container, self._name, owner_id, first, last)
+        return [self._from_document(document) for document in documents]
 
     async def delete_for_owner(self, owner_id: str) -> int:
         def _delete() -> int:

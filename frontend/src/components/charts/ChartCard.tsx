@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
 export interface ChartRow {
   label: string;
@@ -22,15 +23,44 @@ const TOOLTIP = {
   isAnimationActive: false,
 };
 
-/** Values over time: one column per row. */
-export function ColumnChart({ rows, unit }: { rows: ChartRow[]; unit: string }) {
+/** One headline number. Goes directly inside a `<dl>`. */
+export function Stat({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    // One plain element: a <dl> allows only a single wrapper around each term and its value.
+    <div className="rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:p-6">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="mt-1">
+        <span className="block text-3xl font-semibold">{value}</span>
+        <span className="mt-1 block text-sm text-muted-foreground">{note}</span>
+      </dd>
+    </div>
+  );
+}
+
+/** Values over time: one column per row. Whole numbers, unless `format` says how to show others. */
+export function ColumnChart({
+  rows,
+  unit,
+  format,
+}: {
+  rows: ChartRow[];
+  unit: string;
+  format?: (value: number) => string;
+}) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={rows} accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={12} />
-        <YAxis allowDecimals={false} width={32} tick={TICK} tickLine={false} axisLine={false} />
-        <Tooltip {...TOOLTIP} />
+        <YAxis
+          allowDecimals={format !== undefined}
+          tickFormatter={format}
+          width={format ? 60 : 32}
+          tick={TICK}
+          tickLine={false}
+          axisLine={false}
+        />
+        <Tooltip {...TOOLTIP} formatter={format ? (value) => format(Number(value)) : undefined} />
         <Bar
           dataKey="value"
           name={unit}
@@ -91,16 +121,18 @@ export function ChartCard({
   description,
   columns,
   rows,
+  className,
   children,
 }: {
   title: string;
   description: string;
   columns: string[];
   rows: (string | number)[][];
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <Card className="min-w-0">
+    <Card className={cn("min-w-0", className)}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>

@@ -67,6 +67,10 @@ class FallbackUsageRepository:
     async def replace(self, record: UsageRecord) -> UsageRecord:
         return await self._call(lambda: self._primary.replace(record), lambda: self._fallback.replace(record))
 
+    async def list_days(self, owner_id: str, first: date, last: date) -> list[UsageRecord]:
+        # Reporting, not enforcement: an outage must surface, not look like days without usage.
+        return await self._primary.list_days(owner_id, first, last)
+
     async def delete_for_owner(self, owner_id: str) -> int:
         # Account deletion must clear both stores: records written to memory during an
         # outage would otherwise resurrect when the primary recovers, and durable records

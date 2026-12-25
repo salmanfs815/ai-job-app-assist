@@ -1,5 +1,7 @@
 """In-memory repositories used by tests, local development and as a degraded fallback."""
 
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
 from itertools import count
@@ -7,6 +9,7 @@ from typing import Any
 
 from app.domain.postings import Match, Posting
 from app.domain.resumes import Resume
+from app.domain.rollups import DailyRollup, Metric
 from app.domain.usage import UsageRecord
 from app.domain.users import User
 from app.domain.watchlist import Watchlist, WatchTarget
@@ -43,11 +46,25 @@ class InMemoryUsageRepository:
         self._records[key] = stored
         return stored
 
+    async def list_days(self, owner_id: str, first: date, last: date) -> list[UsageRecord]:
+        return [record for (owner, day), record in self._records.items() if owner == owner_id and first <= day <= last]
+
     async def delete_for_owner(self, owner_id: str) -> int:
         keys = [key for key in self._records if key[0] == owner_id]
         for key in keys:
             del self._records[key]
         return len(keys)
+
+
+class InMemoryRollupRepository:
+    def __init__(self) -> None:
+        self._days: dict[date, Counter[Metric]] = {}
+
+    async def increment(self, day: date, counts: Mapping[Metric, int]) -> None:
+        self._days.setdefault(day, Counter()).update(counts)
+
+    async def list_days(self, first: date, last: date) -> list[DailyRollup]:
+        return [DailyRollup(day, dict(counts)) for day, counts in self._days.items() if first <= day <= last]
 
 
 class InMemoryResultsRepository:
@@ -126,6 +143,9 @@ class InMemoryUserRepository:
 
     async def delete(self, user_id: str) -> bool:
         return self._users.pop(user_id, None) is not None
+
+    async def count(self) -> int:
+        return len(self._users)
 
 
 class InMemoryResumeRepository:

@@ -4,11 +4,13 @@ Services depend on these protocols only. Each has an in-memory implementation
 (tests, local mode) and a Cosmos DB implementation.
 """
 
+from collections.abc import Mapping
 from datetime import date
 from typing import Protocol
 
 from app.domain.postings import Match, Posting
 from app.domain.resumes import Resume
+from app.domain.rollups import DailyRollup, Metric
 from app.domain.usage import UsageRecord
 from app.domain.users import User
 from app.domain.watchlist import Watchlist, WatchTarget
@@ -37,7 +39,19 @@ class UsageRepository(Protocol):
         """Replace using ``record.etag``. Raises ``ConcurrencyError`` on a mismatch."""
         ...
 
+    async def list_days(self, owner_id: str, first: date, last: date) -> list[UsageRecord]:
+        """The owner's records from ``first`` to ``last`` inclusive; days without one are absent."""
+        ...
+
     async def delete_for_owner(self, owner_id: str) -> int: ...
+
+
+class RollupRepository(Protocol):
+    async def increment(self, day: date, counts: Mapping[Metric, int]) -> None:
+        """Add to a day's counts, atomically, creating the day if needed."""
+        ...
+
+    async def list_days(self, first: date, last: date) -> list[DailyRollup]: ...
 
 
 class ResultsRepository(Protocol):
@@ -68,6 +82,8 @@ class UserRepository(Protocol):
     async def get(self, user_id: str) -> User | None: ...
 
     async def upsert(self, user: User) -> User: ...
+
+    async def count(self) -> int: ...
 
     async def delete(self, user_id: str) -> bool: ...
 

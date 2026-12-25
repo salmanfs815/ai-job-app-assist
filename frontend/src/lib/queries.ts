@@ -1,5 +1,5 @@
 /** TanStack Query hooks. Every key includes the caller identity so caches never leak between accounts. */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuth, useIdentityKey } from "@/features/auth/auth-context";
 import {
@@ -20,6 +20,7 @@ export const queryKeys = {
   feedItem: (identity: string, id: string) => ["feed", identity, "item", id] as const,
   unread: (identity: string) => ["feed", identity, "unread"] as const,
   insights: (identity: string) => ["insights", identity] as const,
+  admin: (identity: string, days: number) => ["admin", identity, days] as const,
   watchlist: (identity: string) => ["watchlist", identity] as const,
 };
 
@@ -162,6 +163,18 @@ export function useInsights() {
     queryKey: queryKeys.insights(identity),
     queryFn: ({ signal }) => api.getInsights(signal),
     enabled: status === "signedIn",
+  });
+}
+
+/** Refused by the API unless the caller has the Admin role. */
+export function useAdminAnalytics(days: number) {
+  const identity = useIdentityKey();
+  const { status } = useAuth();
+  return useQuery({
+    queryKey: queryKeys.admin(identity, days),
+    queryFn: ({ signal }) => api.getAdminAnalytics(days, signal),
+    enabled: status === "signedIn",
+    placeholderData: keepPreviousData,
   });
 }
 

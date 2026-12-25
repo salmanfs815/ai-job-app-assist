@@ -15,6 +15,7 @@ from datetime import date
 
 from app.core.clock import Clock, utc_now
 from app.domain.pricing import ModelPrice, estimate_cost_usd, price_for_model
+from app.domain.rollups import Metric
 from app.domain.usage import (
     GLOBAL_OWNER_ID,
     BudgetStatus,
@@ -27,6 +28,7 @@ from app.domain.usage import (
     utc_day,
 )
 from app.repositories.base import ConcurrencyError, UsageRepository
+from app.services.rollups import RollupRecorder
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,7 @@ class UsageService:
         guest_daily_limit: int,
         daily_budget_usd: float,
         price_override: ModelPrice | None = None,
+        rollups: RollupRecorder | None = None,
         clock: Clock = utc_now,
         max_attempts: int = 8,
     ) -> None:
@@ -69,6 +72,7 @@ class UsageService:
         self._guest_daily_limit = guest_daily_limit
         self._daily_budget_usd = daily_budget_usd
         self._price_override = price_override
+        self._rollups = rollups
         self._clock = clock
         self._max_attempts = max_attempts
 
@@ -101,7 +105,12 @@ class UsageService:
                 )
             return record.with_generations(1)
 
-        updated = await self._mutate(subject.owner_id, subject.kind, day, reserve)
+        try:
+            updated = await self._mutate(subject.owner_id, subject.kind, day, reserve)
+        except QuotaExceededError:
+            is_user = subject.kind is UsageKind.USER
+            await self._count(Metric.USER_QUOTA_REFUSALS if is_user else Metric.GUEST_QUOTA_REFUSALS, day)
+            raise
         return Reservation(
             subject=subject,
             day=day,
@@ -135,6 +144,7 @@ class UsageService:
     async def ensure_budget_available(self) -> BudgetStatus:
         status = await self.budget_status()
         if status.exhausted:
+            await self._count(Metric.BUDGET_REFUSALS)
             raise BudgetExceededError(status)
         return status
 
@@ -159,6 +169,8 @@ class UsageService:
             reservation.day,
             lambda record: record.with_llm_usage(usage, cost).with_generations(1),
         )
+        is_user = subject.kind is UsageKind.USER
+        await self._count(Metric.USER_GENERATIONS if is_user else Metric.GUEST_GENERATIONS, reservation.day)
         return cost
 
     # --- Account deletion ------------------------------------------------------------
@@ -167,6 +179,10 @@ class UsageService:
         return await self._repository.delete_for_owner(owner_id)
 
     # --- Internals -------------------------------------------------------------------
+
+    async def _count(self, metric: Metric, day: date | None = None) -> None:
+        if self._rollups is not None:
+            await self._rollups.add({metric: 1}, day=day)
 
     async def _mutate(
         self,

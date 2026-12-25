@@ -9,6 +9,7 @@ import { EmptyState, Skeleton } from "@/components/ui/feedback";
 import { LandingPage } from "@/features/landing/LandingPage";
 
 // Route-level code splitting: each page is its own chunk.
+const AdminPage = lazy(() => import("@/features/admin/AdminPage"));
 const AnalyzePage = lazy(() => import("@/features/analyze/AnalyzePage"));
 const ResumesPage = lazy(() => import("@/features/resumes/ResumesPage"));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
@@ -71,6 +72,10 @@ export const routes: RouteObject[] = [
       {
         path: "insights",
         element: <RequireAuth feature="your insights">{page(<InsightsPage />)}</RequireAuth>,
+      },
+      {
+        path: "admin",
+        element: <RequireAuth feature="the admin page">{page(<AdminPage />)}</RequireAuth>,
       },
       {
         path: "settings",
