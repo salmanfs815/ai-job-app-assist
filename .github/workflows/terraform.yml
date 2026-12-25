@@ -1,5 +1,9 @@
 name: Terraform (Azure)
 
+# fmt and validate on every change, then a plan: commented on pull requests, and on master shown on
+# the run's summary page. If the plan on master has changes, the apply waits for the production
+# environment's required reviewers, and then applies that plan or nothing. See docs/setup/terraform.md.
+
 on:
   pull_request:
     branches: [master]
@@ -109,9 +113,12 @@ jobs:
     # Fork PRs get no OIDC token or secrets, so they cannot plan against production.
     if: >-
       needs.config.outputs.ready == 'true' &&
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.ref == 'refs/heads/master' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+      fingerprint: ${{ steps.plan.outputs.fingerprint }}
     permissions:
       contents: read
       id-token: write
@@ -124,26 +131,63 @@ jobs:
           terraform_wrapper: false
       - name: Init
         run: terraform init
+      # GitHub hides the secret as a whole, not each address in it.
+      - name: Hide alert addresses in the log
+        run: jq -r '.[] | "::add-mask::" + .' <<< "$TF_VAR_budget_alert_emails"
       - name: Plan
         id: plan
         run: |
-          set -o pipefail
-          terraform plan -no-color -lock-timeout=5m -out=tfplan 2>&1 | tee plan.txt
+          # Exit codes with -detailed-exitcode: 0 = no changes, 1 = error, 2 = changes.
+          set +e
+          terraform plan -no-color -lock-timeout=5m -detailed-exitcode -out=tfplan 2>&1 | tee plan.txt
+          code=${PIPESTATUS[0]}
+          set -eo pipefail
+          case "$code" in
+            0) changes=false ;;
+            2) changes=true ;;
+            *) exit 1 ;;
+          esac
+          # The plan file is not handed to the apply job: it holds secrets in the clear, and anyone
+          # can download an artifact of a public repository. The apply job plans again and compares
+          # this fingerprint of the readable plan, in which secrets are hidden.
+          fingerprint=$(terraform show -no-color tfplan | sha256sum | cut -d' ' -f1)
+          {
+            echo "changes=$changes"
+            echo "fingerprint=$fingerprint"
+          } >> "$GITHUB_OUTPUT"
         continue-on-error: true
       - name: Summarise plan
         id: summary
+        env:
+          OUTCOME: ${{ steps.plan.outcome }}
         run: |
+          # The repository is public: keep account identifiers and alert addresses out of the
+          # summary and the comment.
+          plan=$(cat plan.txt)
+          for name in ARM_SUBSCRIPTION_ID ARM_TENANT_ID ARM_CLIENT_ID; do
+            if [ -n "${!name}" ]; then plan=${plan//"${!name}"/"<$name>"}; fi
+          done
+          while read -r email; do
+            if [ -n "$email" ]; then plan=${plan//"$email"/"<alert email>"}; fi
+          done < <(jq -r '.[]' <<< "$TF_VAR_budget_alert_emails")
+          printf '%s\n' "$plan" > plan.txt
+          summary=$(grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo 'See the full plan.')
           {
             echo 'summary<<EOF'
-            grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo 'Plan did not complete.'
+            echo "$summary"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
-          # Refuse to go further if the plan would destroy or replace anything.
-          if grep -qE 'must be replaced|will be destroyed' plan.txt; then
-            echo "::error::The plan destroys or replaces resources."
-            exit 1
-          fi
+          {
+            echo "### Terraform plan (infra/azure): $OUTCOME"
+            echo
+            echo "**$summary**"
+            echo
+            echo '```hcl'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Comment plan on the pull request
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@v7
         env:
           SUMMARY: ${{ steps.summary.outputs.summary }}
@@ -177,19 +221,25 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
             }
+      # After the summary and comment, so a refused plan can still be read.
+      - name: Refuse a destructive plan
+        run: |
+          if grep -qE 'must be replaced|will be destroyed' plan.txt; then
+            echo "::error::The plan destroys or replaces resources."
+            exit 1
+          fi
       - name: Fail if the plan failed
         if: steps.plan.outcome == 'failure'
         run: exit 1
 
   apply:
     name: Terraform apply
-    needs: [check, config]
-    if: >-
-      needs.config.outputs.ready == 'true' &&
-      github.ref == 'refs/heads/master' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: plan
+    # Nothing to approve when the plan has no changes.
+    if: github.ref == 'refs/heads/master' && needs.plan.outputs.changes == 'true'
     runs-on: ubuntu-latest
-    # Required reviewers on this environment gate every apply.
+    # Required reviewers on this environment gate every apply. The plan to review is on the run's
+    # summary page.
     environment: production
     permissions:
       contents: read
@@ -202,10 +252,19 @@ jobs:
           terraform_wrapper: false
       - name: Init
         run: terraform init
-      - name: Plan
+      - name: Hide alert addresses in the log
+        run: jq -r '.[] | "::add-mask::" + .' <<< "$TF_VAR_budget_alert_emails"
+      # The state or a setting can change while the run waits for approval.
+      - name: Plan again and compare with the approved plan
+        env:
+          APPROVED: ${{ needs.plan.outputs.fingerprint }}
         run: |
-          set -o pipefail
-          terraform plan -no-color -lock-timeout=5m -out=tfplan 2>&1 | tee plan.txt
+          terraform plan -no-color -lock-timeout=5m -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+          if [ "$(sha256sum < plan.txt | cut -d' ' -f1)" != "$APPROVED" ]; then
+            echo "::error::The plan is no longer the one that was approved. Nothing was applied. Run this workflow again and review the new plan."
+            exit 1
+          fi
           if grep -qE 'must be replaced|will be destroyed' plan.txt; then
             echo "::error::The plan destroys or replaces resources. Refusing to apply."
             exit 1
