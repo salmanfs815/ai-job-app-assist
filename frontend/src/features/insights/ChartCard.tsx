@@ -1,0 +1,144 @@
+import type { ReactNode } from "react";
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+export interface ChartRow {
+  label: string;
+  value: number;
+}
+
+const TICK = { fill: "var(--muted-foreground)", fontSize: 12 };
+const TOOLTIP = {
+  cursor: { fill: "var(--muted)" },
+  contentStyle: {
+    background: "var(--popover)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--radius-md)",
+    color: "var(--popover-foreground)",
+    fontSize: 12,
+  },
+  itemStyle: { color: "var(--popover-foreground)" },
+  isAnimationActive: false,
+};
+
+/** Values over time: one column per row. */
+export function ColumnChart({ rows, unit }: { rows: ChartRow[]; unit: string }) {
+  return (
+    <ResponsiveContainer width="100%" height={220}>
+      <BarChart data={rows} accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <XAxis dataKey="label" tick={TICK} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={12} />
+        <YAxis allowDecimals={false} width={32} tick={TICK} tickLine={false} axisLine={false} />
+        <Tooltip {...TOOLTIP} />
+        <Bar
+          dataKey="value"
+          name={unit}
+          fill="var(--primary)"
+          maxBarSize={24}
+          radius={[4, 4, 0, 0]}
+          isAnimationActive={false}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Values by name: one horizontal bar per row, with the value at its end. */
+export function RankedBars({ rows, unit }: { rows: ChartRow[]; unit: string }) {
+  return (
+    <ResponsiveContainer width="100%" height={rows.length * 34 + 8}>
+      <BarChart
+        data={rows}
+        layout="vertical"
+        accessibilityLayer={false}
+        margin={{ top: 4, right: 40, bottom: 4, left: 0 }}
+      >
+        <XAxis type="number" hide domain={[0, "dataMax"]} />
+        <YAxis
+          type="category"
+          dataKey="label"
+          width={130}
+          interval={0}
+          tickLine={false}
+          axisLine={{ stroke: "var(--border)" }}
+          tick={TICK}
+          // Long names wrap to two lines; the table and tooltip have them in full.
+          tickFormatter={(label: string) => (label.length > 30 ? `${label.slice(0, 29)}…` : label)}
+        />
+        <Tooltip {...TOOLTIP} />
+        <Bar
+          dataKey="value"
+          name={unit}
+          fill="var(--primary)"
+          maxBarSize={18}
+          radius={[0, 4, 4, 0]}
+          isAnimationActive={false}
+        >
+          <LabelList dataKey="value" position="right" fill="var(--foreground)" fontSize={12} />
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/**
+ * A chart with the same numbers as a table. The drawing is hidden from assistive technology
+ * because the table says everything it does, exactly.
+ */
+export function ChartCard({
+  title,
+  description,
+  columns,
+  rows,
+  children,
+}: {
+  title: string;
+  description: string;
+  columns: string[];
+  rows: (string | number)[][];
+  children: ReactNode;
+}) {
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div aria-hidden="true">{children}</div>
+        <details>
+          <summary className="w-fit text-sm text-muted-foreground underline-offset-4 hover:underline">
+            Show as a table<span className="sr-only">: {title}</span>
+          </summary>
+          <table className="mt-2 w-full text-sm">
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr className="border-b text-left">
+                {columns.map((column, index) => (
+                  <th key={column} scope="col" className={index ? "py-1.5 text-right" : "py-1.5"}>
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([name, ...values]) => (
+                <tr key={name} className="border-b last:border-0">
+                  <th scope="row" className="py-1.5 text-left font-normal">
+                    {name}
+                  </th>
+                  {values.map((value, index) => (
+                    <td key={columns[index + 1]} className="py-1.5 text-right tabular-nums">
+                      {value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      </CardContent>
+    </Card>
+  );
+}

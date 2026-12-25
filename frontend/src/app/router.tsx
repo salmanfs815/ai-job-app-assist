@@ -14,6 +14,7 @@ const ResumesPage = lazy(() => import("@/features/resumes/ResumesPage"));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
 const FeedPage = lazy(() => import("@/features/feed/FeedPage"));
 const FeedDetailPage = lazy(() => import("@/features/feed/FeedDetailPage"));
+const InsightsPage = lazy(() => import("@/features/insights/InsightsPage"));
 const WatchlistPage = lazy(() => import("@/features/watchlist/WatchlistPage"));
 
 function PageFallback() {
@@ -66,6 +67,10 @@ export const routes: RouteObject[] = [
       {
         path: "watchlist",
         element: <RequireAuth feature="your watchlist">{page(<WatchlistPage />)}</RequireAuth>,
+      },
+      {
+        path: "insights",
+        element: <RequireAuth feature="your insights">{page(<InsightsPage />)}</RequireAuth>,
       },
       {
         path: "settings",

@@ -23,6 +23,8 @@ get a larger daily allowance.
   postings with an unread indicator.
 - **Track applications**: move a posting from saved to applied, interviewing, offer or rejected,
   with a dated history that stays after the posting is taken down.
+- **See your insights**: matches per week, top companies, how far applications got, median days
+  to apply, and skills your matched postings ask for that your resume does not mention.
 - **Score a posting** against a saved resume from the feed (cached, so repeats are free),
   then jump into tailoring or a cover letter with the job description already filled in.
 - **Stay in control**: see today's remaining generations; delete your account and everything
@@ -130,6 +132,7 @@ sequenceDiagram
 | `POST /feed/{matchId}/score` | user | alignment score vs a saved resume; one generation, cached per posting/resume version |
 | `PATCH /feed/{matchId}` | user | change the application status; `allowedStatuses` on each item lists the valid next steps |
 | `POST /feed/{matchId}/dismiss` | user | dismiss a posting (kept in history, hidden by default) |
+| `GET /insights` | user | weekly matches, companies, status funnel, days to applied, skill gaps; computed on request, no LLM |
 | `GET /internal/watch-targets`, `POST /internal/postings:batch` | watcher (HMAC) | shared contract: `contracts/watcher-assistant.openapi.yaml` |
 
 Interactive docs: `/docs`. Errors are RFC 9457 `application/problem+json` with a stable
@@ -164,7 +167,7 @@ Why these keys, and why the account is serverless today: [ADR 0004](docs/adr/000
 ### Testing and CI
 
 - Backend: ruff, mypy (strict on `domain`, `services`, `auth`), pytest with a coverage gate of
-  85% on `domain`, `services` and `auth` (currently 99%). Auth tests sign JWTs locally and
+  85% on `domain`, `services` and `auth` (currently 95%). Auth tests sign JWTs locally and
   serve them from a fake JWKS.
 - Frontend: TypeScript strict, ESLint (with jsx-a11y), Prettier, Vitest + Testing Library.
 - End to end: Playwright runs the built frontend against the real API in mock mode, with axe
@@ -215,5 +218,5 @@ with imports, feed scoring cache and unread semantics, OpenTelemetry baseline tr
   seeded local demo dataset plus integrated two-repo local run docs
   (`docs/setup/local-development.md`). The watcher's first scheduled cloud run follows the
   one-time setup in the watcher repo's `infra/azure/README.md`.
-- **Phase 3 (in progress):** application tracking (done), personal insights, admin analytics, accessibility and UI
-  polish, Playwright end-to-end tests, OpenTelemetry LLM spans.
+- **Phase 3 (in progress):** application tracking and personal insights (done), admin analytics,
+  accessibility and UI polish, Playwright end-to-end tests, OpenTelemetry LLM spans.

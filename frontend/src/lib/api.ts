@@ -106,6 +106,36 @@ export interface FeedPage {
   lastVisitAt: string | null;
 }
 
+export interface StageCount {
+  status: MatchStatus;
+  count: number;
+}
+
+export interface SkillDemand {
+  skill: string;
+  postings: number;
+}
+
+export interface Insights {
+  totalMatches: number;
+  /** Weeks start on a Monday (UTC), oldest first. */
+  weekly: { weekStart: string; matches: number }[];
+  companies: { company: string; matches: number; applied: number }[];
+  /** Postings that reached each stage or went further. */
+  funnel: StageCount[];
+  /** Postings in each status right now. */
+  statuses: StageCount[];
+  medianDaysToApplied: number | null;
+  applications: number;
+  skills: {
+    /** Null without a saved resume to compare with. */
+    resumeName: string | null;
+    postingsAnalyzed: number;
+    missing: SkillDemand[];
+    covered: SkillDemand[];
+  };
+}
+
 export interface FeedFilters {
   status?: MatchStatus | "";
   company?: string;
@@ -358,6 +388,8 @@ export const api = {
       json: {},
       fallbackError: "The posting could not be dismissed.",
     }),
+
+  getInsights: (signal?: AbortSignal) => apiJson<Insights>("/insights", { signal }),
 
   getWatchlist: (signal?: AbortSignal) => apiJson<Watchlist>("/watchlist", { signal }),
 

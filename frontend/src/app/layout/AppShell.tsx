@@ -31,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/analyze", label: "Analyze" },
   { to: "/feed", label: "Feed", requiresAuth: true },
   { to: "/watchlist", label: "Watchlist", requiresAuth: true },
+  { to: "/insights", label: "Insights", requiresAuth: true },
   { to: "/resumes", label: "Resumes", requiresAuth: true },
 ];
 
@@ -159,7 +160,7 @@ export function AppShell() {
             <span className="hidden min-[400px]:inline">Job Application Assistant</span>
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
             {items.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClass}>
                 <NavLabel item={item} />
@@ -173,7 +174,7 @@ export function AppShell() {
             <Button
               variant="ghost"
               size="icon"
-              className="sm:hidden"
+              className="md:hidden"
               aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
               aria-expanded={mobileOpen}
               aria-controls="mobile-nav"
@@ -185,7 +186,7 @@ export function AppShell() {
         </div>
 
         {mobileOpen ? (
-          <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-1 border-t px-4 py-2 sm:hidden">
+          <nav id="mobile-nav" aria-label="Main" className="flex flex-col gap-1 border-t px-4 py-2 md:hidden">
             {items.map((item) => (
               <NavLink key={item.to} to={item.to} className={navLinkClass} onClick={() => setMobileOpen(false)}>
                 <NavLabel item={item} />
