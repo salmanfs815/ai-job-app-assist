@@ -63,6 +63,8 @@ test("keyboard focus follows the user", async ({ page }) => {
 
   // The file input itself is invisible, so its button has to show the focus.
   await page.goto("/analyze");
+  // It loads after the page and sits just before the button, so Tab could land on it instead.
+  await expect(page.getByLabel("Saved resume")).toBeVisible();
   await page.getByLabel("Upload resume (PDF/DOCX)").focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
