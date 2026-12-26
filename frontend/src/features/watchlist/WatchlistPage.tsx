@@ -310,7 +310,7 @@ export default function WatchlistPage() {
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate font-semibold">{company.companyName ?? company.token}</h3>
+                        <h3 className="font-semibold wrap-anywhere">{company.companyName ?? company.token}</h3>
                         <Badge variant="outline">
                           {PLATFORM_LABELS[company.platform]}
                           {company.region === "eu" ? " · EU" : ""}

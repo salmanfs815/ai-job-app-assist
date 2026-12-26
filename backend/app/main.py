@@ -32,7 +32,8 @@ def create_app(settings: Settings | None = None, container: AppContainer | None 
         if settings.seed_demo_data:
             # Local-only fictional data for the Demo User; settings refuse the
             # flag outside ENVIRONMENT=local + AUTH_MODE=dev + in-memory storage.
-            from app.services.demo_seed import seed_demo_data
+            from app.services.demo_history import seed_demo_history
+            from app.services.demo_seed import DEMO_BOARDS, DEMO_USER_ID, seed_demo_data
 
             await seed_demo_data(
                 users=container.users,
@@ -40,6 +41,15 @@ def create_app(settings: Settings | None = None, container: AppContainer | None 
                 watchlist=container.watchlist,
                 feed=container.feed,
                 ingestion=container.ingestion,
+            )
+            await seed_demo_history(
+                DEMO_USER_ID,
+                DEMO_BOARDS,
+                matches=container.matches,
+                postings=container.postings,
+                users=container.accounts,
+                rollups=container.rollups,
+                usage_records=container.usage_records,
             )
         yield
 

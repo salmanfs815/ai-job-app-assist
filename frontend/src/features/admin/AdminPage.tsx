@@ -117,6 +117,7 @@ export default function AdminPage() {
   if (analytics.error instanceof ApiError && analytics.error.status === 403) {
     return (
       <EmptyState
+        page
         icon={<Lock aria-hidden="true" />}
         title="This page is for administrators"
         action={

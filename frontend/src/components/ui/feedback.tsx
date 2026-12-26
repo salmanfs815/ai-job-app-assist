@@ -82,12 +82,16 @@ function EmptyState({
   title,
   children,
   action,
+  page = false,
 }: {
   icon?: ReactNode;
   title: string;
   children?: ReactNode;
   action?: ReactNode;
+  /** Set when this is all the page shows, so its title is the page heading. */
+  page?: boolean;
 }) {
+  const Heading = page ? "h1" : "h2";
   return (
     <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
       {icon ? (
@@ -95,7 +99,7 @@ function EmptyState({
           {icon}
         </div>
       ) : null}
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <Heading className="text-lg font-semibold">{title}</Heading>
       {children ? <p className="max-w-md text-sm text-pretty text-muted-foreground">{children}</p> : null}
       {action ? <div className="pt-2">{action}</div> : null}
     </div>

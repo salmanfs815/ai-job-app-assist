@@ -47,6 +47,14 @@ export function ColumnChart({
   unit: string;
   format?: (value: number) => string;
 }) {
+  if (rows.every((row) => row.value === 0)) {
+    // Axes around no data would show a scale that means nothing.
+    return (
+      <p className="flex h-[220px] items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
+        None in this period
+      </p>
+    );
+  }
   return (
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={rows} accessibilityLayer={false} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>

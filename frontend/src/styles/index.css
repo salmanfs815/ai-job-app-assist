@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens. Every colour pair below meets WCAG 2.1 AA contrast (4.5:1 for text). */
+/* Design tokens. Colour pairs meet WCAG 2.1 AA contrast: 4.5:1 for text, 3:1 for field borders. */
 :root {
   --radius: 0.625rem;
   --background: oklch(0.99 0.003 255);
@@ -25,7 +25,7 @@
   --success: oklch(0.45 0.12 155);
   --warning: oklch(0.5 0.12 70);
   --border: oklch(0.9 0.012 255);
-  --input: oklch(0.82 0.02 255);
+  --input: oklch(0.64 0.03 255);
   --ring: oklch(0.55 0.2 266);
 }
 
@@ -49,7 +49,7 @@
   --success: oklch(0.76 0.14 155);
   --warning: oklch(0.82 0.14 80);
   --border: oklch(0.32 0.025 262);
-  --input: oklch(0.42 0.03 262);
+  --input: oklch(0.56 0.03 262);
   --ring: oklch(0.72 0.15 266);
 }
 
@@ -91,6 +91,8 @@
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
+    /* Keeps focused items clear of the sticky header. */
+    scroll-padding-top: 4.5rem;
   }
 
   html.dark {

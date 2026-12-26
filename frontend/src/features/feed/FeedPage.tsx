@@ -133,9 +133,9 @@ export default function FeedPage() {
       <form
         onSubmit={apply}
         aria-label="Filter feed"
-        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto]"
+        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6"
       >
-        <div className="space-y-2">
+        <div className="space-y-2 lg:col-span-3">
           <Label htmlFor={searchId}>Search title, company or location</Label>
           <Input
             id={searchId}
@@ -145,7 +145,7 @@ export default function FeedPage() {
             onChange={(event) => setDraft({ ...draft, q: event.target.value })}
           />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 lg:col-span-3">
           <Label htmlFor={companyId}>Company</Label>
           <Input
             id={companyId}
@@ -155,7 +155,7 @@ export default function FeedPage() {
             onChange={(event) => setDraft({ ...draft, company: event.target.value })}
           />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 lg:col-span-2">
           <Label htmlFor={statusId}>Status</Label>
           <NativeSelect
             id={statusId}

@@ -5,6 +5,7 @@ import { useLocation } from "react-router";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { FileButton } from "@/components/ui/file-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, Badge, Spinner } from "@/components/ui/feedback";
 import { FieldHint, Input, Label, NativeSelect, Textarea } from "@/components/ui/form";
@@ -92,13 +93,11 @@ function DocumentField({
         <Label htmlFor={textId} className="text-base">
           {title}
         </Label>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm" aria-disabled={disabled}>
-            <label htmlFor={inputId}>
-              <FileUp aria-hidden="true" />
-              {file ? `Replace ${title.toLowerCase()} file` : `Upload ${title.toLowerCase()} (PDF/DOCX)`}
-            </label>
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <FileButton id={inputId} inputRef={inputRef} variant="outline" size="sm" disabled={disabled} onFile={onFile}>
+            <FileUp aria-hidden="true" />
+            {file ? `Replace ${title.toLowerCase()} file` : `Upload ${title.toLowerCase()} (PDF/DOCX)`}
+          </FileButton>
           {file ? (
             <Button variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
               <X aria-hidden="true" /> Remove
@@ -106,15 +105,6 @@ function DocumentField({
           ) : null}
         </div>
       </div>
-      <input
-        ref={inputRef}
-        id={inputId}
-        className="sr-only"
-        type="file"
-        accept=".pdf,.docx"
-        disabled={disabled}
-        onChange={(event) => onFile(event.target.files?.[0] ?? null)}
-      />
       {file ? <FieldHint>Using uploaded file: {file.name}</FieldHint> : null}
       <Textarea
         id={textId}

@@ -19,8 +19,9 @@ repeatable, and must never call real job boards, OpenAI, Azure or Entra.
 - **Isolation is explicit.** The Playwright config sets every outward-facing setting itself, so
   a developer's `.env` cannot leak in; it never reuses a running server and uses its own ports.
   A test also fails if the browser requests a non-local host.
-- **axe checks WCAG 2.1 A and AA** on every main page. It finds only what can be detected
-  automatically; manual checks belong to the polish slice.
+- **axe checks WCAG 2.1 A and AA** on every main page, in both themes. It finds only what can be
+  detected automatically, so separate tests cover page titles, keyboard focus and layout at 320
+  pixels. Lighthouse must score at least 90 for accessibility and best practices.
 - **`@playwright/test` is pinned exactly**, because each version needs its matching browser.
 
 ## Consequences
@@ -28,5 +29,6 @@ repeatable, and must never call real job boards, OpenAI, Azure or Entra.
 - Good: covers the seams (CORS, routing, serialization, built assets) at no cost.
 - Bad: dev sign-in replaces MSAL, so real Entra sign-in still needs a manual check.
 - Bad: tests share one in-memory API and run in order. Each test must use its own posting.
-- CI runs the unit and integration suites only for now; the end-to-end job joins in the polish
-  slice.
+- CI runs them on pull requests that change the app (`.github/workflows/e2e.yml`). Deploys do not
+  wait for them, because everything reaches `master` through a pull request.
+- `npm run screenshots` uses the same setup to redraw the images in the README.

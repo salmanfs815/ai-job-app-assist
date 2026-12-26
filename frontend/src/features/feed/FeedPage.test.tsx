@@ -62,7 +62,7 @@ describe("feed page", () => {
     expect(screen.getByText("1 new since your last visit")).toBeInTheDocument();
     expect(screen.getByText("Unread")).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0]!;
-    expect(within(nav).getByLabelText("1 unread")).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Feed, 1 unread" })).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText(/Search title/), "frontend");
     await userEvent.click(screen.getByRole("button", { name: "Apply filters" }));

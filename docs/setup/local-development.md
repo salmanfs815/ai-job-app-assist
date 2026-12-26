@@ -74,16 +74,19 @@ account is already populated with fictional, clearly labelled data:
 
 - **Watchlist**: two "(Demo)" companies (Greenhouse + Ashby) and match criteria
   (backend / integration / platform, Vancouver or Canada, no intern titles).
-- **Feed**: four matching postings — three unread, one already read, one of the
-  unread ones already closed — plus a dismissed posting under the dismissed
+- **Feed**: four matching postings from today — three unread, one already read, one of
+  the unread ones already closed — above nine older ones at various stages, plus a dismissed posting under the dismissed
   filter. A fifth seeded posting (a designer role) is filtered out by the
   criteria and never appears. Scoring a posting works against the seeded
   resume in mock mode.
 - **Resumes**: one default "Demo resume (fictional)".
+- **Insights and Admin**: twelve weeks of matches and 45 days of service activity, so the
+  charts have something to show. Today's own numbers are real.
 
 Seeding runs at API startup through the same watchlist/resume services and the
 watcher ingestion path (deterministic event IDs), so re-seeding or restarting
-never duplicates anything. It is opt-in and local-only by construction: the API
+never duplicates anything. Only the older history is written directly to the
+in-memory store. It is opt-in and local-only by construction: the API
 refuses to start with `SEED_DEMO_DATA=true` unless `ENVIRONMENT=local`,
 `AUTH_MODE=dev` and `PERSISTENCE_ENABLED=false`, so it cannot seed production
 or a Cosmos database. Data is in memory, so restarting the stack reseeds from
@@ -219,7 +222,8 @@ npm run e2e
 ```
 
 The browser download is needed once per Playwright version. On macOS or Linux, set
-`E2E_PYTHON=../backend/.venv/bin/python` instead.
+`E2E_PYTHON=../backend/.venv/bin/python` instead. `npm run screenshots` redraws the README
+images with the same setup.
 
 `pre-commit install` runs ruff and mypy on every commit.
 
